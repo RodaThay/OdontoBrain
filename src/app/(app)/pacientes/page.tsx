@@ -1,0 +1,106 @@
+"use client";
+
+import { ArrowRight, CalendarDays, Phone, ScanLine, Search, X } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { statusColors } from "@/components/dashboard/AppointmentStatusSelect";
+import { DemoLoading } from "@/components/ui/DemoLoading";
+import { sumMoney } from "@/lib/calculations/finance";
+import { clinicDate, formatShortDate, money } from "@/lib/demo-format";
+import { quoteTotal } from "@/lib/quotes";
+import { cn } from "@/lib/utils";
+import { appointmentStatuses, quoteStatuses } from "@/store/demo-data";
+import { useOdontoBrain } from "@/store/odontobrain-context";
+import { useClinicRole } from "@/store/clinic-profile";
+
+const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+export default function PatientsPage() {
+  const { data } = useOdontoBrain();
+  const { isDoctor } = useClinicRole();
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const drawer = useRef<HTMLDialogElement>(null);
+  if (!data) return <DemoLoading title="Pacientes" />;
+
+  const today = clinicDate();
+  const text = fold(search.trim());
+  const numeric = search.replace(/\D/g, "");
+  const patients = data.patients.filter((patient) => fold(`${patient.name} ${patient.code}`).includes(text) || (!!numeric && /^[+\d()\s.-]+$/.test(search) && patient.phone.replace(/\D/g, "").includes(numeric)));
+  const selected = data.patients.find(({ id }) => id === selectedId);
+  const quotes = data.quotes.filter((quote) => quote.patientId === selectedId);
+  const receivables = data.financialEntries.filter((entry) => entry.patientId === selectedId && entry.status === "open");
+  const overdue = receivables.filter((entry) => entry.dueOn < today);
+  const images = quotes.filter((quote) => quote.panoramic.source);
+
+  return (
+    <div className="space-y-5">
+      <h1>Pacientes</h1>
+      <label className="relative block max-w-md">
+        <Search size={18} strokeWidth={1.75} aria-hidden="true" className="pointer-events-none absolute top-2.5 left-3 text-slate-500" />
+        <input type="search" aria-label="Buscar por nome, telefone ou código" placeholder="Buscar por nome, telefone ou código" className="field min-h-10 pl-10" value={search} onChange={(event) => setSearch(event.target.value)} />
+      </label>
+      <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+        {patients.map((patient) => {
+          const next = data.appointments.filter((item) => item.patientId === patient.id && item.date >= today && ["scheduled", "confirmed", "waiting", "inProgress"].includes(item.status))
+            .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))[0];
+          return (
+            <button type="button" key={patient.id} className="surface-card rounded-lg p-4 text-left transition-colors hover:border-primary sm:p-5" onClick={() => {
+              setSelectedId(patient.id);
+              drawer.current?.showModal();
+            }}>
+              <span className="flex items-start justify-between gap-2">
+                <span><span className="block font-semibold">{patient.name}</span><span className="block text-xs text-slate-600 tabular-nums">{patient.code}</span></span>
+                <ArrowRight size={17} strokeWidth={1.75} aria-hidden="true" className="text-teal-800" />
+              </span>
+              <span className="mt-3 flex items-center gap-2 text-sm text-slate-600 tabular-nums"><Phone size={15} strokeWidth={1.75} aria-hidden="true" />{patient.phone || "Sem telefone"}</span>
+              <span className="mt-3 flex flex-wrap items-center gap-2 border-t border-card-border pt-3 text-xs text-slate-600 tabular-nums">
+                <CalendarDays size={15} strokeWidth={1.75} aria-hidden="true" />
+                {next ? <><span>{formatShortDate(next.date)} · {next.time}</span><span className={cn("rounded-full px-2 py-1 font-medium", statusColors[next.status])}>{appointmentStatuses[next.status]}</span></> : "Sem próxima consulta"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {patients.length === 0 && <p className="surface-card rounded-lg p-5 text-sm text-slate-600">Nenhum paciente encontrado.</p>}
+      <dialog ref={drawer} aria-labelledby="patient-sheet-title" className="patient-drawer">
+        {selected && (
+          <>
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-card-border bg-white p-5">
+              <div><h2 id="patient-sheet-title" className="text-xl font-semibold">{selected.name}</h2><p className="mt-1 text-sm text-slate-600 tabular-nums">{selected.code} · {selected.phone}</p></div>
+              <button type="button" aria-label="Fechar ficha" className="rounded-lg p-2 hover:bg-slate-100" onClick={() => drawer.current?.close()}><X size={19} strokeWidth={1.75} /></button>
+            </div>
+            <div className="space-y-5 p-5">
+              {isDoctor && <section className="surface-card rounded-lg p-4">
+                <h3 className="font-semibold">Saldo financeiro</h3>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-sm tabular-nums">
+                  <p>Em aberto <strong className="block text-lg">{money(sumMoney(receivables.map(({ amount }) => amount)))}</strong></p>
+                  <p>Vencido <strong className="block text-lg text-red-700">{money(sumMoney(overdue.map(({ amount }) => amount)))}</strong></p>
+                </div>
+              </section>}
+              <section className="surface-card overflow-hidden rounded-lg">
+                <h3 className="border-b border-card-border p-4 font-semibold">Orçamentos</h3>
+                {quotes.length ? <ul className="divide-y divide-card-border">{quotes.map((quote) => (
+                  <li key={quote.id}><Link href={`/orcamentos/${quote.id}`} className="flex items-center justify-between gap-2 px-4 py-3 text-sm hover:bg-slate-50"><span>{quote.id} · {quoteStatuses[quote.status]}</span>{isDoctor && <strong className="tabular-nums">{money(quoteTotal(quote))}</strong>}</Link></li>
+                ))}</ul> : <p className="p-4 text-sm text-slate-600">Nenhum orçamento registrado.</p>}
+              </section>
+              <section className="surface-card overflow-hidden rounded-lg">
+                <h3 className="border-b border-card-border p-4 font-semibold">Radiografias</h3>
+                {images.length ? <ul className="divide-y divide-card-border">{images.map((quote) => {
+                  const source = quote.panoramic.source;
+                  return <li key={quote.id}><Link href={`/orcamentos/${quote.id}`} className="block space-y-2 px-4 py-3 text-sm font-medium text-teal-800 hover:bg-slate-50">
+                    {source?.kind === "image"
+                      ? <Image src={source.dataUrl} alt={`Radiografia do orçamento ${quote.id}`} width={360} height={144} unoptimized className="h-28 w-full rounded-lg bg-sidebar object-contain" />
+                      : <ScanLine size={23} strokeWidth={1.75} aria-hidden="true" />}
+                    <span>{source?.kind === "model" ? "Panorâmica ilustrativa" : "Radiografia panorâmica"} · {quote.id}</span>
+                  </Link></li>;
+                })}</ul> : <p className="p-4 text-sm text-slate-600">Nenhuma radiografia vinculada a um orçamento.</p>}
+              </section>
+            </div>
+          </>
+        )}
+      </dialog>
+    </div>
+  );
+}

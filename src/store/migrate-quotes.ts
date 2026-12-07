@@ -1,0 +1,72 @@
+import { clinicDate, shiftDate } from "@/lib/demo-format";
+import { demoAestheticCases } from "@/lib/aesthetic-cases";
+import { newPanoramicPlan, type Specialty } from "@/lib/quotes";
+import type { DemoData, LabStatus, Quote, QuoteStatus } from "./demo-data";
+import { clinicDetails, demoCashEntries, demoDentistCros, demoPatientContacts, demoReceivableDetails, demoStockCosts } from "./operations-seed";
+
+type LegacyQuote = Pick<Quote, "id" | "patientId"> & {
+  status: Exclude<QuoteStatus, "lost">;
+  items: { procedureId: string; quantity: number; unitPrice: number }[];
+};
+
+export function migrateDemoData(data: Omit<DemoData, "quotes"> & { quotes: (Quote | LegacyQuote)[] }): DemoData {
+  const defaults: Record<string, { dentistId: string; specialty: Specialty; region: string }> = {
+    "OB-1024": { dentistId: "laura", specialty: "Prótese", region: "14, 15" },
+    "OB-1025": { dentistId: "rafael", specialty: "Cirurgia", region: "35, 36" },
+    "OB-1026": { dentistId: "camila", specialty: "Dentística", region: "Boca inteira" },
+  };
+
+  const quotes = data.quotes.map((quote): Quote => {
+    if ("panoramic" in quote) return quote;
+
+    const preset = defaults[quote.id];
+    const date = data.appointments.find((item) => item.patientId === quote.patientId)?.date;
+    return {
+      ...quote,
+      dentistId: preset?.dentistId ?? data.dentists[0].id,
+      followUp: date && quote.status !== "approved" ? shiftDate(date, 3) : "",
+      panoramic: newPanoramicPlan(),
+      items: quote.items.map((item, index) => {
+        const name = data.procedures.find(({ id }) => id === item.procedureId)?.name ?? "Procedimento";
+        return {
+          id: `${quote.id}-${index + 1}`,
+          phase: index + 1,
+          specialty: item.procedureId === "coroa" ? "Prótese" : preset?.specialty ?? "Dentística",
+          procedure: item.quantity === 1 ? name : `${name} × ${item.quantity}`,
+          region: preset?.region ?? "",
+          amount: item.unitPrice * item.quantity,
+          notes: "",
+        };
+      }),
+    };
+  });
+
+  const labStatuses: Record<string, LabStatus> = { "Em produção": "inProgress", Pronto: "received", inProgress: "inProgress", late: "late", received: "received", delivered: "delivered" };
+  return {
+    ...data,
+    quotes,
+    procedures: data.procedures.filter(({ id }) => id !== "placa").map((procedure) => ({
+      ...procedure,
+      name: procedure.id === "endodontia" ? "Endodontia" : procedure.id === "implante" ? "Implante" : procedure.name,
+    })),
+    appointments: data.appointments.map((appointment) => appointment.procedureId === "placa" && !appointment.procedureName
+      ? { ...appointment, procedureName: "Placa miorrelaxante" } : appointment),
+    clinic: { ...clinicDetails, ...data.clinic },
+    dentists: data.dentists.map((dentist, index) => ({ ...dentist, cro: dentist.cro ?? demoDentistCros[index] ?? "", email: dentist.email ?? `${dentist.id}@odontobrain.example` })),
+    assistants: data.assistants ?? [{ id: "recepcao", name: "Lívia Santos", email: "recepcao@odontobrain.example" }],
+    patients: data.patients.map((patient, index) => ({
+      ...patient,
+      phone: patient.phone ?? demoPatientContacts[index]?.phone ?? "",
+      code: patient.code ?? demoPatientContacts[index]?.code ?? patient.id,
+    })),
+    cashEntries: data.cashEntries ?? demoCashEntries(clinicDate()),
+    aestheticCases: data.aestheticCases ?? demoAestheticCases().filter((item) => data.patients.some(({ id }) => id === item.patientId)),
+    financialEntries: data.financialEntries.map((entry) => {
+      const defaults = demoReceivableDetails(entry.id, entry.dueOn);
+      const dentistId = quotes.find(({ id }) => id === entry.quoteId)?.dentistId ?? defaults.dentistId;
+      return { ...defaults, dentistId, ...entry };
+    }),
+    inventory: data.inventory.map((item, index) => ({ ...item, unitCost: item.unitCost ?? demoStockCosts[index] ?? 0 })),
+    labJobs: data.labJobs.map((job) => ({ ...job, status: labStatuses[job.status] ?? "inProgress" })),
+  };
+}
