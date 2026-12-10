@@ -6,10 +6,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { canAccessClinicRoute, roleNames, type ClinicRole } from "@/lib/clinic-access";
+import { canAccessClinicRoute, clinicHome, roleNames, type ClinicRole } from "@/lib/clinic-access";
+import { clinicAddress, doctorAddress, doctorLabel } from "@/store/clinic-collaboration";
 import { useClinicRole } from "@/store/clinic-profile";
 import { useOdontoBrain } from "@/store/odontobrain-context";
 import { BrandEmblem } from "./BrandEmblem";
@@ -55,9 +56,12 @@ const navigation: { title: string; items: MenuItem[] }[] = [
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const { data } = useOdontoBrain();
-  const { role, setClinicRole } = useClinicRole();
+  const { profile, role, setClinicRole } = useClinicRole();
+  const dentists = data?.dentists.filter(({ inactive }) => !inactive) ?? [];
+  const address = profile && data ? clinicAddress(data, profile) : role;
   const MenuIcon = menuOpen ? X : Menu;
   const groups = navigation
     .map((group) => ({ ...group, items: group.items.filter(({ href }) => role && canAccessClinicRoute(role, href)) }))
@@ -66,7 +70,7 @@ export function AppSidebar() {
   return (
     <aside className="flex shrink-0 flex-col bg-sidebar text-white lg:sticky lg:top-0 lg:h-dvh lg:w-60">
       <div className="mb-3 flex min-h-21 items-center justify-between gap-3 border-b border-white/10 px-4">
-        <Link href="/dashboard" onClick={() => setMenuOpen(false)} className="flex min-w-0 items-center gap-2.5 rounded-lg">
+        <Link href={clinicHome(role ?? "doctor")} onClick={() => setMenuOpen(false)} className="flex min-w-0 items-center gap-2.5 rounded-lg">
           <BrandEmblem />
           <span>
             <span className="block text-xl leading-tight font-semibold tracking-tight text-white">Odonto<span className="text-[#14B8A6]">Brain</span></span>
@@ -106,10 +110,18 @@ export function AppSidebar() {
         </div>
         <div className="relative">
           <UserRound size={15} strokeWidth={1.75} className="pointer-events-none absolute top-2.5 left-2.5 text-teal-300" aria-hidden="true" />
-          <select aria-label="Modo de acesso" value={role ?? ""} disabled={!role} onChange={(event) => setClinicRole(event.target.value as ClinicRole)}
+          <select aria-label="Perfil de acesso" value={address ?? ""} disabled={!role || !data} onChange={(event) => {
+            const [selectedRole, doctorId] = event.target.value.split(":", 2) as [ClinicRole, string?];
+            setClinicRole(selectedRole, doctorId);
+            if (!canAccessClinicRoute(selectedRole, pathname)) router.replace(clinicHome(selectedRole));
+          }}
             className="min-h-9 w-full rounded-lg border border-white/12 bg-sidebar-hover py-1 pr-2 pl-8 text-xs font-medium text-white">
-            {!role && <option value="">Selecionar modo</option>}
-            {Object.entries(roleNames).map(([key, label]) => <option key={key} value={key}>Modo: {label}</option>)}
+            {!address || !data ? <option value={address ?? ""}>Selecionar perfil</option> : null}
+            <optgroup label={roleNames.doctor}>
+              {dentists.map((dentist) => <option key={dentist.id} value={doctorAddress(dentist.id)}>{doctorLabel(dentist)}</option>)}
+            </optgroup>
+            <option value="secretary">{roleNames.secretary}</option>
+            <option value="assistant">{roleNames.assistant}</option>
           </select>
         </div>
       </div>

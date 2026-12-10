@@ -84,7 +84,7 @@ export function NewAppointment({ data, today, initialDate = today, initialDentis
               {data.procedures.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
-          <label className="form-label">
+          <label className="form-label col-span-2 sm:col-span-1">
             Data
             <CalendarField name="date" min={today} defaultValue={initialDate} className="field" required  />
           </label>

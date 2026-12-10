@@ -1,18 +1,23 @@
 "use client";
 
-import { Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { Pencil, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { DemoLoading } from "@/components/ui/DemoLoading";
 import { OperationDialog, OperationFeedback } from "@/components/ui/OperationsUi";
 import { useOdontoBrain } from "@/store/odontobrain-context";
-import type { ClinicRole } from "@/lib/clinic-access";
+import { roleNames, type ClinicRole } from "@/lib/clinic-access";
 import { AssistantInviteDialog } from "@/components/layout/AssistantInviteDialog";
+import type { StaffMember } from "@/store/clinic-collaboration";
+import type { Dentist } from "@/store/demo-data";
+
+type TeamMember = (Dentist & { role: "doctor" }) | (StaffMember & { role: "secretary" | "assistant" });
 
 export default function SettingsPage() {
-  const { data, saveClinicSettings, resetDemoData, addTeamMember, removeTeamMember } = useOdontoBrain();
+  const { data, saveClinicSettings, resetDemoData, saveTeamMember, removeTeamMember } = useOdontoBrain();
   const confirmation = useRef<HTMLDialogElement>(null);
   const memberDialog = useRef<HTMLDialogElement>(null);
-  const memberForm = useRef<HTMLFormElement>(null);
+  const [editing, setEditing] = useState<TeamMember | null>(null);
+  const [memberFormVersion, setMemberFormVersion] = useState(0);
   const [memberRole, setMemberRole] = useState<ClinicRole>("doctor");
   const [memberError, setMemberError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -22,22 +27,34 @@ export default function SettingsPage() {
   if (!data) return <DemoLoading title="Configurações" />;
 
   const { clinic } = data;
-  const dentists = data.dentists.filter(({ inactive }) => !inactive);
+  const team: TeamMember[] = [
+    ...data.dentists.filter(({ inactive }) => !inactive).map((member) => ({ ...member, role: "doctor" as const })),
+    ...(data.secretaries ?? []).map((member) => ({ ...member, role: "secretary" as const })),
+    ...(data.assistants ?? []).map((member) => ({ ...member, role: "assistant" as const })),
+  ];
 
-  async function addMember(event: FormEvent<HTMLFormElement>) {
+  function openMember(member: TeamMember | null) {
+    setEditing(member);
+    setMemberRole(member?.role ?? "doctor");
+    setMemberError(null);
+    setMemberFormVersion((version) => version + 1);
+    memberDialog.current?.showModal();
+  }
+
+  async function saveMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const member = { name: String(fields.get("name")), email: String(fields.get("email")) };
     setPending(true);
-    const result = await addTeamMember(memberRole === "doctor"
-      ? { ...member, role: "doctor", cro: String(fields.get("cro")), commission: Number(fields.get("commission")) }
-      : { ...member, role: "assistant" });
+    const result = await saveTeamMember(memberRole === "doctor"
+      ? { ...member, role: memberRole, cro: String(fields.get("cro")), commission: Number(fields.get("commission")), specialty: String(fields.get("specialty")), room: String(fields.get("room")) }
+      : { ...member, role: memberRole }, editing?.id);
     setPending(false);
     setMemberError(result);
     if (!result) {
       memberDialog.current?.close();
       setError(null);
-      setNotice("Membro adicionado à equipe.");
+      setNotice(editing ? "Membro atualizado." : "Membro adicionado à equipe.");
     }
   }
 
@@ -62,13 +79,7 @@ export default function SettingsPage() {
       chairs: Number(fields.get("chairs")),
       hoursPerMonth: Number(fields.get("hours")),
       monthlyGoal: Number(fields.get("goal")),
-    }, dentists.map((dentist) => ({
-      ...dentist,
-      name: String(fields.get(`name-${dentist.id}`)).trim(),
-      cro: String(fields.get(`cro-${dentist.id}`)).trim(),
-      email: String(fields.get(`email-${dentist.id}`)).trim(),
-      commission: Number(fields.get(`commission-${dentist.id}`)),
-    })));
+    });
     setPending(false);
     setError(result);
     setNotice(result ? "" : "Configurações salvas.");
@@ -92,53 +103,48 @@ export default function SettingsPage() {
             <label className="form-label">Meta mensal (R$)<input type="number" name="goal" required min=".01" step=".01" defaultValue={clinic.monthlyGoal} className="field" /></label>
           </div>
         </section>
-        <section className="surface-card rounded-lg p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-semibold">Equipe e acessos</h2>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="button-secondary" onClick={() => {
-                memberForm.current?.reset();
-                setMemberRole("doctor");
-                setMemberError(null);
-                memberDialog.current?.showModal();
-              }}><Plus size={17} strokeWidth={1.75} /> Adicionar novo membro</button>
-              <AssistantInviteDialog />
-            </div>
-          </div>
-          <div className="space-y-4">
-            {dentists.map((dentist) => <fieldset key={dentist.id} className="grid gap-3 rounded-lg border border-card-border p-3 sm:grid-cols-2 xl:grid-cols-[1.35fr_1.35fr_1fr_.65fr_auto]">
-              <legend className="px-1.5 text-xs font-semibold text-slate-600">{dentist.name} · Doutor(a)</legend>
-              <label className="form-label">Nome<input name={`name-${dentist.id}`} aria-label={`Nome de ${dentist.name}`} required maxLength={90} defaultValue={dentist.name} className="field" /></label>
-              <label className="form-label">E-mail de acesso<input name={`email-${dentist.id}`} aria-label={`E-mail de ${dentist.name}`} type="email" required maxLength={130} defaultValue={dentist.email} className="field" /></label>
-              <label className="form-label">CRO<input name={`cro-${dentist.id}`} aria-label={`CRO de ${dentist.name}`} required maxLength={55} defaultValue={dentist.cro} className="field" /></label>
-              <label className="form-label">Comissão (%)<input name={`commission-${dentist.id}`} aria-label={`Comissão de ${dentist.name}`} type="number" required min={0} max={100} step=".01" defaultValue={dentist.commission} className="field" /></label>
-              <button type="button" disabled={pending} aria-label={`Remover ${dentist.name}`} className="self-end justify-self-start rounded-md p-2 text-slate-500 hover:bg-red-50 hover:text-red-700" onClick={() => void removeMember(dentist.id, dentist.name)}><Trash2 size={17} strokeWidth={1.75} /></button>
-            </fieldset>)}
-            {data.assistants?.map((member) => (
-              <div key={member.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-card-border p-3">
-                <div>
-                  <p className="text-sm font-semibold">{member.name} <span className="ml-1 text-xs font-medium text-slate-600">· Assistente / Recepção</span></p>
-                  <p className="mt-0.5 text-xs break-all text-slate-600">{member.email}</p>
-                </div>
-                <button type="button" disabled={pending} aria-label={`Remover ${member.name}`} className="rounded-md p-2 text-slate-500 hover:bg-red-50 hover:text-red-700" onClick={() => void removeMember(member.id, member.name)}><Trash2 size={17} strokeWidth={1.75} /></button>
-              </div>
-            ))}
-          </div>
-          <p className="mt-3 text-xs text-slate-600">O percentual atualizado é aplicado nas próximas baixas.</p>
-        </section>
-        <OperationFeedback error={error} notice={notice} />
         <button type="submit" className="button-primary disabled:opacity-50" disabled={pending}><Save size={17} strokeWidth={1.75} /> Salvar configurações</button>
       </form>
-      <OperationDialog ref={memberDialog} title="Adicionar novo membro" headingId="new-member-title" onClose={() => memberDialog.current?.close()}>
-        <form ref={memberForm} className="grid gap-4 p-5" onSubmit={addMember}>
-          <label className="form-label">Nome completo<input name="name" required maxLength={90} className="field" /></label>
+      <section className="surface-card rounded-lg p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold">Equipe e acessos</h2>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="button-secondary" onClick={() => openMember(null)}><Plus size={17} strokeWidth={1.75} /> Adicionar novo membro</button>
+            <AssistantInviteDialog />
+          </div>
+        </div>
+        <div className="space-y-4">
+          {team.map((member) => (
+            <div key={member.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-card-border p-3">
+              <div>
+                <p className="text-sm font-semibold">{member.name} <span className="ml-1 text-xs font-medium text-slate-600">· {roleNames[member.role]}</span></p>
+                <p className="mt-0.5 text-xs break-all text-slate-600">{member.email}</p>
+                {member.role === "doctor" && <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                  {[member.specialty, member.room, member.cro, `Comissão ${member.commission}%`].filter(Boolean).join(" · ")}
+                </p>}
+              </div>
+              <div className="flex gap-1">
+                <button type="button" disabled={pending} aria-label={`Editar ${member.name}`} className="rounded-md p-2 text-slate-500 hover:bg-teal-50 hover:text-teal-800" onClick={() => openMember(member)}><Pencil size={17} strokeWidth={1.75} /></button>
+                <button type="button" disabled={pending} aria-label={`Remover ${member.name}`} className="rounded-md p-2 text-slate-500 hover:bg-red-50 hover:text-red-700" onClick={() => void removeMember(member.id, member.name)}><Trash2 size={17} strokeWidth={1.75} /></button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-slate-600">O percentual atualizado é aplicado nas próximas baixas.</p>
+      </section>
+      <OperationFeedback error={error} notice={notice} />
+      <OperationDialog ref={memberDialog} title={editing ? "Editar membro" : "Adicionar novo membro"} headingId="new-member-title" onClose={() => memberDialog.current?.close()}>
+        <form key={memberFormVersion} className="grid gap-4 p-5" onSubmit={saveMember}>
+          <label className="form-label">Nome completo<input name="name" required maxLength={90} defaultValue={editing?.name} className="field" /></label>
           <label className="form-label">Cargo<select aria-label="Cargo" className="field" value={memberRole} onChange={(event) => setMemberRole(event.target.value as ClinicRole)}>
-            <option value="doctor">Doutor(a)</option><option value="assistant">Assistente / Recepção</option>
+            {Object.entries(roleNames).map(([role, label]) => <option key={role} value={role}>{label}</option>)}
           </select></label>
-          <label className="form-label">E-mail de acesso<input name="email" required type="email" maxLength={130} className="field" /></label>
+          <label className="form-label">E-mail de acesso<input name="email" required type="email" maxLength={130} defaultValue={editing?.email} className="field" /></label>
           {memberRole === "doctor" && <div className="grid grid-cols-2 gap-3">
-            <label className="form-label">CRO<input name="cro" required maxLength={55} className="field" /></label>
-            <label className="form-label">Comissão (%)<input name="commission" type="number" required min={0} max={100} step=".01" defaultValue={0} className="field" /></label>
+            <label className="form-label">Especialidade<input name="specialty" required maxLength={80} defaultValue={editing?.role === "doctor" ? editing.specialty : ""} className="field" /></label>
+            <label className="form-label">Sala / Consultório<input name="room" required maxLength={80} defaultValue={editing?.role === "doctor" ? editing.room : ""} className="field" /></label>
+            <label className="form-label">CRO<input name="cro" required maxLength={55} defaultValue={editing?.role === "doctor" ? editing.cro : ""} className="field" /></label>
+            <label className="form-label">Comissão (%)<input name="commission" type="number" required min={0} max={100} step=".01" defaultValue={editing?.role === "doctor" ? editing.commission : 0} className="field" /></label>
           </div>}
           <OperationFeedback error={memberError} />
           <div className="flex justify-end gap-2">

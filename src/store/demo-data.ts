@@ -1,8 +1,9 @@
 import { clinicDate, shiftDate } from "@/lib/demo-format";
 import { newPanoramicPlan, type PanoramicPlan, type Specialty } from "@/lib/quotes";
 import type { DocumentDraft, Signatures } from "@/lib/signatures";
-import type { AssistantInvite, AssistantMember, ClinicMessage, ReceiptMovement, ReceptionAlert } from "./clinic-collaboration";
-import { clinicDetails, demoCashEntries, demoDentistCros, demoPatientContacts, demoStockCosts, demoReceivableDetails } from "./operations-seed";
+import type { AssistantInvite, StaffMember, ClinicMessage, ReceiptMovement, ReceptionAlert } from "./clinic-collaboration";
+import type { InventoryItem, InventoryMovement } from "./inventory";
+import { clinicDetails, demoCashEntries, demoDentistCros, demoDentistRooms, demoPatientContacts, demoStockCosts, demoReceivableDetails } from "./operations-seed";
 
 export const appointmentStatuses = {
   scheduled: "Agendado",
@@ -109,7 +110,7 @@ export type FinancialEntry = {
 
 export type CashCategory = "otherIncome" | "tax" | "card" | "supplies" | "lab" | "fixed" | "otherExpense";
 export type CashEntry = { id: string; date: string; description: string; category: CashCategory; amount: number };
-export type Dentist = { id: string; name: string; commission: number; cro: string; email?: string; inactive?: boolean };
+export type Dentist = { id: string; name: string; commission: number; cro: string; email?: string; specialty?: string; room?: string; inactive?: boolean };
 export type Patient = { id: string; name: string; phone: string; code: string };
 export const labStatusLabels = { inProgress: "Em andamento", late: "Atrasado", received: "Recebido", delivered: "Entregue" };
 export type LabStatus = keyof typeof labStatusLabels;
@@ -117,7 +118,8 @@ export type LabStatus = keyof typeof labStatusLabels;
 export type DemoData = {
   clinic: Clinic;
   dentists: Dentist[];
-  assistants?: AssistantMember[];
+  assistants?: StaffMember[];
+  secretaries?: StaffMember[];
   assistantInvite?: AssistantInvite;
   receptionAlerts?: ReceptionAlert[];
   clinicMessages?: ClinicMessage[];
@@ -129,14 +131,8 @@ export type DemoData = {
   cashEntries: CashEntry[];
   cashExclusions?: Record<string, ReceiptMovement[]>;
   documentDrafts?: Record<string, DocumentDraft>;
-  inventory: {
-    id: string;
-    name: string;
-    quantity: number;
-    minimum: number;
-    unitCost: number;
-    expiresOn: string;
-  }[];
+  inventory: InventoryItem[];
+  inventoryMovements?: InventoryMovement[];
   labJobs: {
     id: string;
     patientId: string;
@@ -171,8 +167,11 @@ export function createDemoData(): DemoData {
       { id: "laura", name: "Dra. Laura Mendes", commission: 25 },
       { id: "camila", name: "Dra. Camila Nogueira", commission: 23 },
       { id: "rafael", name: "Dr. Rafael Duarte", commission: 28 },
-    ].map((dentist, index) => ({ ...dentist, cro: demoDentistCros[index], email: `${dentist.id}@odontobrain.example` })),
-    assistants: [{ id: "recepcao", name: "Lívia Santos", email: "recepcao@odontobrain.example" }],
+    ].map((dentist, index) => ({
+      ...dentist, ...demoDentistRooms[dentist.id], cro: demoDentistCros[index], email: `${dentist.id}@odontobrain.example`,
+    })),
+    secretaries: [{ id: "recepcao", name: "Lívia Santos", email: "recepcao@odontobrain.example" }],
+    assistants: [{ id: "estoque", name: "Bruno Oliveira", email: "estoque@odontobrain.example" }],
     patients: [
       { id: "mariana", name: "Mariana Alves" },
       { id: "ricardo", name: "Ricardo Torres" },

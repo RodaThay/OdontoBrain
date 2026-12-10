@@ -12,10 +12,10 @@ export function InvitePage({ token }: { token: string }) {
   const valid = !!token && data?.assistantInvite?.token === token && !data.assistantInvite.used;
   return (
     <section className="surface-card max-w-lg rounded-lg p-5 sm:p-6">
-      <h1>Convite para a recepção</h1>
+      <h1>Convite para o estoque</h1>
       <p className="mt-2 text-sm text-slate-600">{data?.clinic.name}</p>
       <div className="mt-5">
-        {valid ? <AssistantSignup token={token} onSuccess={() => { setClinicRole("assistant"); router.replace("/dashboard"); }} /> : (
+        {valid ? <AssistantSignup token={token} onSuccess={() => { setClinicRole("assistant"); router.replace("/estoque"); }} /> : (
           <>
             <p className="text-sm text-slate-600">Este convite está indisponível neste navegador.</p>
             <Link className="button-secondary mt-4" href="/dashboard">Voltar ao início</Link>

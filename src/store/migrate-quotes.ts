@@ -1,7 +1,7 @@
 import { clinicDate, shiftDate } from "@/lib/demo-format";
 import { newPanoramicPlan, type Specialty } from "@/lib/quotes";
 import type { DemoData, LabStatus, Quote, QuoteStatus } from "./demo-data";
-import { clinicDetails, demoCashEntries, demoDentistCros, demoPatientContacts, demoReceivableDetails, demoStockCosts } from "./operations-seed";
+import { clinicDetails, demoCashEntries, demoDentistCros, demoDentistRooms, demoPatientContacts, demoReceivableDetails, demoStockCosts } from "./operations-seed";
 
 type LegacyQuote = Pick<Quote, "id" | "patientId"> & {
   status: Exclude<QuoteStatus, "lost">;
@@ -41,6 +41,8 @@ export function migrateDemoData(data: Omit<DemoData, "quotes"> & { quotes: (Quot
   });
 
   const labStatuses: Record<string, LabStatus> = { "Em produção": "inProgress", Pronto: "received", inProgress: "inProgress", late: "late", received: "received", delivered: "delivered" };
+  const reception = { id: "recepcao", name: "Lívia Santos", email: "recepcao@odontobrain.example" };
+  const legacyStaff = data.assistants ?? [reception];
   return {
     ...data,
     quotes,
@@ -51,8 +53,15 @@ export function migrateDemoData(data: Omit<DemoData, "quotes"> & { quotes: (Quot
     appointments: data.appointments.map((appointment) => appointment.procedureId === "placa" && !appointment.procedureName
       ? { ...appointment, procedureName: "Placa miorrelaxante" } : appointment),
     clinic: { ...clinicDetails, ...data.clinic },
-    dentists: data.dentists.map((dentist, index) => ({ ...dentist, cro: dentist.cro ?? demoDentistCros[index] ?? "", email: dentist.email ?? `${dentist.id}@odontobrain.example` })),
-    assistants: data.assistants ?? [{ id: "recepcao", name: "Lívia Santos", email: "recepcao@odontobrain.example" }],
+    dentists: data.dentists.map((dentist, index) => ({
+      ...dentist,
+      cro: dentist.cro ?? demoDentistCros[index] ?? "",
+      email: dentist.email ?? `${dentist.id}@odontobrain.example`,
+      room: dentist.room ?? demoDentistRooms[dentist.id]?.room,
+      specialty: dentist.specialty ?? demoDentistRooms[dentist.id]?.specialty,
+    })),
+    assistants: data.secretaries ? data.assistants : legacyStaff.filter(({ id }) => id !== reception.id),
+    secretaries: data.secretaries ?? legacyStaff.filter(({ id }) => id === reception.id),
     patients: data.patients.map((patient, index) => ({
       ...patient,
       phone: patient.phone ?? demoPatientContacts[index]?.phone ?? "",

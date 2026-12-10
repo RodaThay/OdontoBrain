@@ -87,9 +87,9 @@ export function CalendarField({ mode = "date", onValueChange, className, min, ma
   const firstYear = Math.floor(year / 12) * 12;
 
   return (
-    <span className="relative block min-w-0">
+    <span className="relative block min-w-[168px]">
       <input {...inputProps} ref={inputRef} type={mode} min={min} max={max} disabled={disabled} readOnly={readOnly}
-        className={cn("calendar-field-input field cursor-pointer pr-9", className)}
+        className={cn("calendar-field-input field min-w-[168px] cursor-pointer pr-10 tabular-nums", className)}
         onChange={(event) => onValueChange?.(event.target.value)}
         onClick={(event) => { event.preventDefault(); open(); }}
         onKeyDown={(event) => {

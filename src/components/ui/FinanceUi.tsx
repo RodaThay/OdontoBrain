@@ -6,7 +6,7 @@ export function MonthPicker({ month, onChange }: { month: string; onChange: (mon
   return (
     <label className="form-label print:hidden">
       Competência
-      <CalendarField mode="month" required aria-label="Competência" value={month} onValueChange={(value) => value && onChange(value)} className="min-w-40" />
+      <CalendarField mode="month" required aria-label="Competência" value={month} onValueChange={(value) => value && onChange(value)} />
     </label>
   );
 }

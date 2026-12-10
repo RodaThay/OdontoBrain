@@ -4,11 +4,12 @@ import { createContext, useContext, useSyncExternalStore, type ReactNode } from 
 import { clinicDate, timeInMinutes } from "@/lib/demo-format";
 import { installmentDueDate, newPanoramicPlan, quoteTotal } from "@/lib/quotes";
 import type { DocumentDraft } from "@/lib/signatures";
-import { createDemoData, type Appointment, type AppointmentStatus, type CashEntry, type Clinic, type DemoData, type Dentist, type FinancialEntry, type LabStatus, type Procedure, type Quote } from "./demo-data";
+import { createDemoData, type Appointment, type AppointmentStatus, type CashEntry, type Clinic, type DemoData, type FinancialEntry, type LabStatus, type Procedure, type Quote } from "./demo-data";
 import { migrateDemoData } from "./migrate-quotes";
-import { addMember, addMessage, markMessagesRead, redeemInvite, removeMember, uniqueId, type NewMember, type ReceiptMovement } from "./clinic-collaboration";
-import { getClinicRole } from "./clinic-profile";
-import { addCash, addGuide, addLabJob, addMaterial, addProcedure, changeLabStatus, editSettings, moveStock, reconcileGuide, removeProcedure, settle, storeDocumentDraft, type ClinicSettings, type GuideDetails, type Payment } from "./operations";
+import { addMessage, clinicAddress, markMessagesRead, redeemInvite, removeMember, saveMember, uniqueId, type NewMember, type ReceiptMovement, type RecipientId } from "./clinic-collaboration";
+import { getClinicProfile, getClinicRole } from "./clinic-profile";
+import { editStockMovementDate, registerStockMovement, saveStockItem, type StockItemInput, type StockMovementInput } from "./inventory";
+import { addCash, addGuide, addLabJob, addProcedure, changeLabStatus, editSettings, reconcileGuide, removeProcedure, settle, storeDocumentDraft, type ClinicSettings, type GuideDetails, type Payment } from "./operations";
 
 const STORAGE_KEY = "odontobrain-demo-v1";
 const listeners = new Set<() => void>();
@@ -93,9 +94,9 @@ function updateProcedure(id: string, patch: ProcedureUpdate) {
   }), true);
 }
 
-function updateStatus(data: DemoData, id: string, status: AppointmentStatus): DemoData | string {
+function updateStatus(data: DemoData, id: string, status: AppointmentStatus, destination?: string): DemoData | string {
   const appointment = data.appointments.find((item) => item.id === id);
-  if (!appointment || appointment.status === status) return data;
+  if (!appointment || (appointment.status === status && !destination)) return data;
 
   if ((appointment.status === "canceled" || appointment.status === "noShow") && status !== "canceled" && status !== "noShow" && hasSchedulingConflict(appointment, data.appointments)) {
     return "Já existe uma consulta nesse horário para a cadeira, o profissional ou o paciente.";
@@ -103,18 +104,34 @@ function updateStatus(data: DemoData, id: string, status: AppointmentStatus): De
 
   const appointments = data.appointments.map((item) => item.id === id ? { ...item, status } : item);
   const otherAlerts = (data.receptionAlerts ?? []).filter((alert) => alert.appointmentId !== id);
-  const receptionAlerts = status === "waiting" ? [...otherAlerts, { id: uniqueId(), appointmentId: id }] : otherAlerts;
+  const doctorId = destination ?? appointment.dentistId;
+  const receptionAlerts = status === "waiting"
+    ? [...otherAlerts, { id: uniqueId(), appointmentId: id, doctorId, sentAt: new Date().toISOString() }]
+    : otherAlerts;
   return { ...data, appointments, receptionAlerts };
 }
 
 function updateAppointmentStatus(id: string, status: AppointmentStatus) {
-  return commitOperation((data) => updateStatus(data, id, status));
+  return commitOperation((data) => updateStatus(data, id, status), "reception");
+}
+
+function sendReceptionAlert(appointmentId: string, doctorId: string) {
+  return commitOperation((data) => {
+    const appointment = data.appointments.find(({ id }) => id === appointmentId);
+    if (!appointment || appointment.date !== clinicDate() || !["scheduled", "confirmed", "waiting"].includes(appointment.status)) {
+      return "Selecione uma consulta de hoje que esteja aguardando atendimento.";
+    }
+    if (!data.dentists.some(({ id, inactive }) => id === doctorId && !inactive)) return "Selecione um doutor ativo.";
+    return updateStatus(data, appointmentId, "waiting", doctorId);
+  }, "reception");
 }
 
 function resolveAlert(id: string, start: boolean) {
   return commitOperation((data) => {
     const alert = data.receptionAlerts?.find((item) => item.id === id);
-    if (!alert || !data.appointments.some((appointment) => appointment.id === alert.appointmentId && appointment.status === "waiting")) return data;
+    const appointment = data.appointments.find(({ id }) => id === alert?.appointmentId);
+    if (!alert || !appointment || appointment.status !== "waiting") return data;
+    if (clinicAddress(data, getClinicProfile()) !== `doctor:${alert.doctorId ?? appointment.dentistId}`) return "Este aviso pertence a outro profissional.";
     if (start) return updateStatus(data, alert.appointmentId, "inProgress");
     return { ...data, receptionAlerts: data.receptionAlerts?.map((item) => item.id === id ? { ...item, acknowledged: true } : item) };
   }, true);
@@ -147,7 +164,7 @@ function addAppointment(candidate: NewAppointment) {
     }
     const appointment: Appointment = { ...candidate, id: uniqueId(), status: "scheduled", procedureName: procedure.name };
     return { ...data, appointments: [...data.appointments, appointment] };
-  });
+  }, "reception");
 }
 
 const quoteStorageError = "Não foi possível salvar no navegador. Verifique o espaço disponível e tente usar uma radiografia menor.";
@@ -252,9 +269,11 @@ const quoteCommands = {
     writeQuote(() => approveQuote(id, draft, count, firstDueOn)),
 };
 
-async function commitOperation(change: (data: DemoData) => DemoData | string, requireDoctor = false): Promise<string | null> {
+async function commitOperation(change: (data: DemoData) => DemoData | string, access?: true | "reception" | "inventory"): Promise<string | null> {
   function write() {
-    if (requireDoctor && getClinicRole() !== "doctor") return doctorOnly;
+    const role = getClinicRole();
+    if (access === true && role !== "doctor") return doctorOnly;
+    if ((access === "reception" && role === "assistant") || (access === "inventory" && role === "secretary")) return "Seu perfil não tem acesso a esta operação.";
     const current = readLatestSnapshot();
     const next = change(current);
     if (typeof next === "string") return next;
@@ -271,10 +290,13 @@ async function commitOperation(change: (data: DemoData) => DemoData | string, re
 const operations = {
   createProcedure: (procedure: Omit<Procedure, "id">) => commitOperation((data) => addProcedure(data, procedure), true),
   deleteProcedure: (id: string) => commitOperation((data) => removeProcedure(data, id), true),
-  createLabJob: (job: Omit<DemoData["labJobs"][number], "id">) => commitOperation((data) => addLabJob(data, job)),
-  createMaterial: (item: Omit<DemoData["inventory"][number], "id">) => commitOperation((data) => addMaterial(data, getClinicRole() === "doctor" ? item : { ...item, unitCost: 0 })),
-  deleteMaterial: (id: string) => commitOperation((data) => ({ ...data, inventory: data.inventory.filter((item) => item.id !== id) })),
-  saveDocumentDraft: (key: string, draft: DocumentDraft) => commitOperation((data) => storeDocumentDraft(data, key, draft)),
+  createLabJob: (job: Omit<DemoData["labJobs"][number], "id">) => commitOperation((data) => addLabJob(data, job), "reception"),
+  saveMaterial: (item: StockItemInput, id?: string, openingQuantity?: number) => commitOperation((data) =>
+    saveStockItem(data, getClinicRole() === "doctor" ? item : { ...item, unitCost: undefined }, id, openingQuantity), "inventory"),
+  deleteMaterial: (id: string) => commitOperation((data) => ({ ...data, inventory: data.inventory.filter((item) => item.id !== id) }), "inventory"),
+  moveInventory: (id: string, movement: StockMovementInput) => commitOperation((data) => registerStockMovement(data, id, movement), "inventory"),
+  editInventoryMovementDate: (id: string, date: string) => commitOperation((data) => editStockMovementDate(data, id, date), "inventory"),
+  saveDocumentDraft: (key: string, draft: DocumentDraft) => commitOperation((data) => storeDocumentDraft(data, key, draft), "reception"),
   settleReceivable: (id: string, payment: Payment) => commitOperation((data) => settle(data, id, payment), true),
   addCashEntry: (entry: Omit<CashEntry, "id">) => commitOperation((data) => addCash(data, entry), true),
   removeCashEntry: (id: string) => commitOperation((data) => ({ ...data, cashEntries: data.cashEntries.filter((entry) => entry.id !== id) }), true),
@@ -287,21 +309,21 @@ const operations = {
   }), true),
   createGuide: (guide: GuideDetails) => commitOperation((data) => addGuide(data, guide), true),
   updateGuide: (id: string, action: "denial" | "appeal" | "recovery", date: string, notes: string) => commitOperation((data) => reconcileGuide(data, id, action, date, notes), true),
-  moveInventory: (id: string, delta: 1 | -1) => commitOperation((data) => moveStock(data, id, delta)),
-  updateLabStatus: (id: string, status: LabStatus) => commitOperation((data) => changeLabStatus(data, id, status)),
-  saveClinicSettings: (clinic: ClinicSettings, dentists: Dentist[]) => commitOperation((data) => editSettings(data, clinic, dentists), true),
-  addTeamMember: (member: NewMember) => commitOperation((data) => addMember(data, member), true),
+  updateLabStatus: (id: string, status: LabStatus) => commitOperation((data) => changeLabStatus(data, id, status), "reception"),
+  saveClinicSettings: (clinic: ClinicSettings) => commitOperation((data) => editSettings(data, clinic), true),
+  saveTeamMember: (member: NewMember, id?: string) => commitOperation((data) => saveMember(data, member, id), true),
   removeTeamMember: (id: string) => commitOperation((data) => removeMember(data, id), true),
   generateAssistantInvite: () => commitOperation((data) => ({ ...data, assistantInvite: { token: uniqueId() } }), true),
   acceptAssistantInvite: (token: string, name: string, email: string) => commitOperation((data) => redeemInvite(data, token, { name, email })),
   resolveAlert,
-  sendClinicMessage: (text: string) => {
-    const sender = getClinicRole();
-    return commitOperation((data) => addMessage(data, sender, text));
+  sendReceptionAlert,
+  sendClinicMessage: (recipient: RecipientId, text: string) => {
+    const profile = getClinicProfile();
+    return commitOperation((data) => addMessage(data, profile, recipient, text));
   },
-  readClinicMessages: () => {
-    const reader = getClinicRole();
-    return commitOperation((data) => markMessagesRead(data, reader));
+  readClinicMessages: (contact: RecipientId) => {
+    const profile = getClinicProfile();
+    return commitOperation((data) => markMessagesRead(data, profile, contact));
   },
 };
 

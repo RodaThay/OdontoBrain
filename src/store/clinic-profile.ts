@@ -1,39 +1,49 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { ClinicRole } from "@/lib/clinic-access";
+import type { ClinicProfile, ClinicRole } from "@/lib/clinic-access";
 
 const PROFILE_KEY = "odontobrain-demo-profile";
 const subscribers = new Set<() => void>();
-let active: ClinicRole | undefined;
+let active: ClinicProfile | undefined;
 
-export function getClinicRole(): ClinicRole {
+export function getClinicProfile(): ClinicProfile {
   if (active) return active;
   try {
     const saved = sessionStorage.getItem(PROFILE_KEY) ?? localStorage.getItem(PROFILE_KEY);
-    active = saved === "assistant" ? "assistant" : "doctor";
+    if (saved === "assistant" || saved === "secretary") active = { role: saved };
+    else if (saved?.startsWith("doctor:")) active = { role: "doctor", doctorId: saved.slice(7) };
+    else active = { role: "doctor" };
   } catch {
-    active = "doctor";
+    active = { role: "doctor" };
   }
   return active;
+}
+
+export function getClinicRole(): ClinicRole {
+  return getClinicProfile().role;
+}
+
+function profileValue(profile: ClinicProfile) {
+  return profile.role === "doctor" && profile.doctorId ? `doctor:${profile.doctorId}` : profile.role;
 }
 
 function subscribe(listener: () => void) {
   subscribers.add(listener);
   try {
-    sessionStorage.setItem(PROFILE_KEY, getClinicRole());
+    sessionStorage.setItem(PROFILE_KEY, profileValue(getClinicProfile()));
   } catch {
     // The selected role still works in memory.
   }
   return () => { subscribers.delete(listener); };
 }
 
-export function setClinicRole(role: ClinicRole) {
-  active = role;
+export function setClinicRole(role: ClinicRole, doctorId?: string) {
+  active = { role, doctorId };
   try {
     // Keep existing tabs independent and remember a default for new ones.
-    sessionStorage.setItem(PROFILE_KEY, role);
-    localStorage.setItem(PROFILE_KEY, role);
+    sessionStorage.setItem(PROFILE_KEY, profileValue(active));
+    localStorage.setItem(PROFILE_KEY, profileValue(active));
   } catch {
     // Browsers with storage disabled still support switching in this tab.
   }
@@ -41,6 +51,7 @@ export function setClinicRole(role: ClinicRole) {
 }
 
 export function useClinicRole() {
-  const role = useSyncExternalStore(subscribe, getClinicRole, () => null);
-  return { role, isDoctor: role === "doctor", setClinicRole };
+  const profile = useSyncExternalStore(subscribe, getClinicProfile, () => null);
+  const role = profile?.role;
+  return { profile, role, isDoctor: role === "doctor", setClinicRole };
 }

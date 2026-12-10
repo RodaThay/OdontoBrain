@@ -12,6 +12,11 @@ export const demoPatientContacts = Array.from({ length: 6 }, (_, index) => ({
 }));
 
 export const demoDentistCros = ["CRO-SP DEMO-01", "CRO-SP DEMO-02", "CRO-SP DEMO-03"];
+export const demoDentistRooms: Record<string, { room: string; specialty: string } | undefined> = {
+  laura: { room: "Consultório 1", specialty: "Prótese" },
+  camila: { room: "Consultório 2", specialty: "Dentística" },
+  rafael: { room: "Consultório 1", specialty: "Implantodontia" },
+};
 export const demoStockCosts = [82.9, 96.5, 29.8, 132.4];
 
 export function demoReceivableDetails(id: string, receivedOn: string): Partial<FinancialEntry> {

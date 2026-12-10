@@ -1,16 +1,24 @@
-export type ClinicRole = "doctor" | "assistant";
+export type ClinicRole = "doctor" | "secretary" | "assistant";
+export type ClinicProfile = { role: ClinicRole; doctorId?: string };
 
 export const roleNames: Record<ClinicRole, string> = {
-  doctor: "Doutor(a)",
+  doctor: "Doutor(a) / Administrador",
+  secretary: "Secretária",
   assistant: "Assistente",
 };
 
 export const invitePath = "/acesso/convite-assistente";
 
-const assistantRoutes = ["/dashboard", "/agenda", "/pacientes", "/orcamentos", "/laboratorio", "/estoque", "/documentos"];
+const secretaryRoutes = ["/dashboard", "/agenda", "/pacientes", "/orcamentos", "/laboratorio", "/documentos"];
+
+export function clinicHome(role: ClinicRole) {
+  return role === "assistant" ? "/estoque" : "/dashboard";
+}
 
 export function canAccessClinicRoute(role: ClinicRole, pathname: string) {
-  return role === "doctor" || pathname === invitePath || assistantRoutes.some((route) =>
+  if (role === "doctor") return true;
+  if (role === "assistant") return pathname === "/estoque";
+  return secretaryRoutes.some((route) =>
     pathname === route || pathname.startsWith(`${route}/`),
   );
 }

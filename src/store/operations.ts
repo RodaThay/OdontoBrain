@@ -1,7 +1,7 @@
 import { clinicDate, validDate } from "@/lib/demo-format";
 import { sumMoney } from "@/lib/calculations/finance";
 import type { DocumentDraft } from "@/lib/signatures";
-import { labStatusLabels, type CashEntry, type Clinic, type DemoData, type Dentist, type FinancialEntry, type LabStatus, type Procedure } from "./demo-data";
+import { labStatusLabels, type CashEntry, type Clinic, type DemoData, type FinancialEntry, type LabStatus, type Procedure } from "./demo-data";
 
 export type Payment = { date: string; cardFee: number; laboratoryCost: number; dentistId?: string };
 export type GuideDetails = Pick<FinancialEntry, "patientId" | "dentistId" | "payer" | "dueOn" | "amount" | "status" | "guide" | "denialReason">;
@@ -61,12 +61,6 @@ export function reconcileGuide(data: DemoData, id: string, action: "denial" | "a
   return replaceEntry(data, { ...entry, status: "received", receivedOn: date, commissionRate, recovered: { on: date, notes: notes.trim() } });
 }
 
-export function moveStock(data: DemoData, id: string, delta: 1 | -1): DemoData | string {
-  const item = data.inventory.find((entry) => entry.id === id);
-  if (!item || item.quantity + delta < 0) return "Não há unidades disponíveis para registrar a saída.";
-  return { ...data, inventory: data.inventory.map((entry) => entry.id === id ? { ...entry, quantity: entry.quantity + delta } : entry) };
-}
-
 export function changeLabStatus(data: DemoData, id: string, status: LabStatus): DemoData | string {
   if (!Object.hasOwn(labStatusLabels, status)) return "Selecione um status válido.";
   return { ...data, labJobs: data.labJobs.map((job) => job.id === id ? { ...job, status } : job) };
@@ -79,14 +73,6 @@ export function addLabJob(data: DemoData, job: Omit<DemoData["labJobs"][number],
   }
   const next = { ...job, id: id(), description: job.description.trim(), laboratory: job.laboratory.trim() };
   return { ...data, labJobs: [...data.labJobs, next] };
-}
-
-export function addMaterial(data: DemoData, item: Omit<DemoData["inventory"][number], "id">): DemoData | string {
-  if (!item.name.trim() || !validDate(item.expiresOn) || !Number.isSafeInteger(item.quantity) || item.quantity < 0 ||
-    !Number.isSafeInteger(item.minimum) || item.minimum < 0 || !Number.isFinite(item.unitCost) || item.unitCost < 0) {
-    return "Informe o nome, a validade, quantidades inteiras e um valor unitário válido.";
-  }
-  return { ...data, inventory: [...data.inventory, { ...item, id: id(), name: item.name.trim() }] };
 }
 
 export function addProcedure(data: DemoData, procedure: Omit<Procedure, "id">): DemoData | string {
@@ -114,17 +100,10 @@ export function storeDocumentDraft(data: DemoData, key: string, draft: DocumentD
   return { ...data, documentDrafts: { ...data.documentDrafts, [key]: draft } };
 }
 
-export function editSettings(data: DemoData, clinic: ClinicSettings, dentists: Dentist[]): DemoData | string {
+export function editSettings(data: DemoData, clinic: ClinicSettings): DemoData | string {
   if (!clinic.name.trim() || !clinic.cro.trim() || !Number.isInteger(clinic.chairs) || clinic.chairs < 1 || clinic.chairs > 50 ||
-    !Number.isFinite(clinic.hoursPerMonth) || clinic.hoursPerMonth <= 0 || clinic.hoursPerMonth > 744 || !Number.isFinite(clinic.monthlyGoal) || clinic.monthlyGoal <= 0 ||
-    dentists.some((dentist) => !dentist.name.trim() || !dentist.cro.trim() || !Number.isFinite(dentist.commission) || dentist.commission < 0 || dentist.commission > 100)) {
-    return "Revise os dados da clínica, os registros CRO e os percentuais da equipe.";
+    !Number.isFinite(clinic.hoursPerMonth) || clinic.hoursPerMonth <= 0 || clinic.hoursPerMonth > 744 || !Number.isFinite(clinic.monthlyGoal) || clinic.monthlyGoal <= 0) {
+    return "Revise os dados da clínica.";
   }
-  const team = data.dentists.map((current) => current.inactive ? current : dentists.find(({ id }) => id === current.id) ?? current);
-  const emails = [...team.filter(({ inactive }) => !inactive).map(({ email }) => email?.trim().toLowerCase() ?? ""),
-    ...(data.assistants ?? []).map(({ email }) => email.toLowerCase())];
-  if (emails.some((email) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) || new Set(emails).size !== emails.length) {
-    return "Informe e-mails válidos e exclusivos para a equipe.";
-  }
-  return { ...data, clinic: { ...data.clinic, ...clinic }, dentists: team };
+  return { ...data, clinic: { ...data.clinic, ...clinic } };
 }

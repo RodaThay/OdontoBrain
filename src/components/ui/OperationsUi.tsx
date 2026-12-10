@@ -17,9 +17,9 @@ export function MetricCard({ label, value, icon: Icon, detail, tone }: { label: 
   );
 }
 
-export function OperationDialog({ ref, title, headingId, onClose, children }: { ref: Ref<HTMLDialogElement>; title: string; headingId: string; onClose: () => void; children: ReactNode }) {
+export function OperationDialog({ ref, title, headingId, onClose, onDismiss, children }: { ref: Ref<HTMLDialogElement>; title: string; headingId: string; onClose: () => void; onDismiss?: () => void; children: ReactNode }) {
   return (
-    <dialog ref={ref} aria-labelledby={headingId} className="demo-dialog print:hidden">
+    <dialog ref={ref} onClose={onDismiss} aria-labelledby={headingId} className="demo-dialog print:hidden">
       <div className="flex items-center justify-between gap-3 border-b border-card-border px-5 py-4">
         <h2 id={headingId} className="text-lg font-semibold">{title}</h2>
         <button type="button" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Fechar" onClick={onClose}><X size={19} strokeWidth={1.75} aria-hidden="true" /></button>
