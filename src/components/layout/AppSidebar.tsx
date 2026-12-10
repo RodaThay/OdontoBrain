@@ -2,7 +2,7 @@
 
 import {
   Archive, Beaker, CalendarDays, Calculator, ChartNoAxesCombined, ClipboardList,
-  FileText, Handshake, House, Menu, Percent, Settings, Sparkles, Users, Wallet, WalletCards, X, UserRound,
+  FileText, Handshake, House, Menu, Percent, Settings, Users, Wallet, WalletCards, X, UserRound,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -31,7 +31,6 @@ const navigation: { title: string; items: MenuItem[] }[] = [
       { href: "/orcamentos", label: "Orçamentos & Raio-X", icon: ClipboardList },
       { href: "/precificacao", label: "Precificação & Hora", icon: Calculator },
       { href: "/laboratorio", label: "Laboratório", icon: Beaker },
-      { href: "/estetica", label: "Estética & Implantes", icon: Sparkles },
     ],
   },
   {

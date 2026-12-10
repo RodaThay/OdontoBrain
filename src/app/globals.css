@@ -148,9 +148,19 @@
 }
 
 input[type="date"]::-webkit-calendar-picker-indicator,
-input[type="month"]::-webkit-calendar-picker-indicator {
-  display: none;
-  -webkit-appearance: none;
+input[type="month"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  display: none !important;
+  -webkit-appearance: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+@supports not selector(input::-webkit-calendar-picker-indicator) {
+  /* Keep the native date affordance beneath the shared calendar button in Firefox. */
+  .calendar-field-input:is([type="date"], [type="month"]) {
+    padding-inline-end: 0;
+  }
 }
 
 @layer utilities {

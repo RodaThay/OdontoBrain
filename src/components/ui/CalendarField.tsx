@@ -14,24 +14,33 @@ function monthKey(year: number, month: number) {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
 }
 
-export function CalendarField({ mode = "date", onValueChange, className, min, max, disabled, ...inputProps }: Props) {
-  const input = useRef<HTMLInputElement>(null);
+export function CalendarField({ mode = "date", onValueChange, className, min, max, disabled, readOnly, ...inputProps }: Props) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
   const [period, setPeriod] = useState(() => clinicDate().slice(0, 7));
   const [view, setView] = useState<"days" | "months" | "years">(mode === "month" ? "months" : "days");
   const [selected, setSelected] = useState("");
   const [year, month] = period.split("-").map(Number);
-  const showNative = typeof HTMLInputElement !== "undefined" && "showPicker" in HTMLInputElement.prototype;
 
   function open() {
-    const field = input.current;
+    const field = inputRef.current;
     const popup = panel.current;
-    if (!field || !popup || disabled) return;
-    if (!popup.showPopover) {
-      field.showPicker?.();
-      return;
+    if (!field || disabled || readOnly) return;
+
+    // iOS exposes showPicker but does not open native date and month pickers through it.
+    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+      || (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
+    if (!isIOS && field.type === mode && typeof field.showPicker === "function") {
+      try {
+        field.focus({ preventScroll: true });
+        field.showPicker();
+        return;
+      } catch {
+        // Fall back to the existing calendar when the browser rejects the native picker.
+      }
     }
+    if (!popup?.showPopover) return;
     if (popup.matches(":popover-open")) {
       popup.hidePopover();
       return;
@@ -54,11 +63,11 @@ export function CalendarField({ mode = "date", onValueChange, className, min, ma
   }
 
   function choose(value: string) {
-    if (!input.current) return;
-    if (inputProps.value === undefined) input.current.value = value;
+    if (!inputRef.current) return;
+    if (inputProps.value === undefined) inputRef.current.value = value;
     onValueChange?.(value);
     panel.current?.hidePopover();
-    input.current.focus();
+    inputRef.current.focus();
   }
 
   function shift(direction: number) {
@@ -79,8 +88,8 @@ export function CalendarField({ mode = "date", onValueChange, className, min, ma
 
   return (
     <span className="relative block min-w-0">
-      <input {...inputProps} ref={input} type={mode} min={min} max={max} disabled={disabled}
-        className={cn("field cursor-pointer pr-9", className)}
+      <input {...inputProps} ref={inputRef} type={mode} min={min} max={max} disabled={disabled} readOnly={readOnly}
+        className={cn("calendar-field-input field cursor-pointer pr-9", className)}
         onChange={(event) => onValueChange?.(event.target.value)}
         onClick={(event) => { event.preventDefault(); open(); }}
         onKeyDown={(event) => {
@@ -89,8 +98,8 @@ export function CalendarField({ mode = "date", onValueChange, className, min, ma
             open();
           }
         }} aria-haspopup="dialog" aria-controls={id} />
-      <button type="button" disabled={disabled} aria-label={`Abrir calendário${inputProps["aria-label"] ? `: ${inputProps["aria-label"]}` : ""}`}
-        className="absolute inset-y-0 right-1 flex items-center rounded px-2 text-slate-600 hover:text-teal-800" onClick={(event) => { event.preventDefault(); open(); }}>
+      <button type="button" disabled={disabled || readOnly} aria-label={`Abrir calendário${inputProps["aria-label"] ? `: ${inputProps["aria-label"]}` : ""}`}
+        className="absolute inset-y-px right-px flex w-9 items-center justify-center rounded-r-md bg-white text-slate-600 hover:text-teal-800" onClick={(event) => { event.preventDefault(); open(); }}>
         <Calendar size={17} strokeWidth={1.75} aria-hidden="true" />
       </button>
       <div id={id} ref={panel} popover="auto" role="dialog" aria-label={mode === "month" ? "Selecionar competência" : "Selecionar data"}
@@ -132,17 +141,11 @@ export function CalendarField({ mode = "date", onValueChange, className, min, ma
             ))}
           </div>
         )}
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-card-border pt-2">
-          {!inputProps.required && <button type="button" className="calendar-option" onClick={() => choose("")}>Limpar</button>}
-          {showNative && <button type="button" className="calendar-option ml-auto text-xs" onClick={() => {
-            try {
-              input.current?.showPicker();
-              panel.current?.hidePopover();
-            } catch {
-              input.current?.focus();
-            }
-          }}>Calendário do navegador</button>}
-        </div>
+        {!inputProps.required && (
+          <div className="mt-2 border-t border-card-border pt-2">
+            <button type="button" className="calendar-option" onClick={() => choose("")}>Limpar</button>
+          </div>
+        )}
       </div>
     </span>
   );

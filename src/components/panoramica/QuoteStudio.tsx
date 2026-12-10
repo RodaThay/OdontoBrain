@@ -6,10 +6,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { DemoLoading } from "@/components/ui/DemoLoading";
-import { SignatureSection } from "@/components/ui/SignatureSection";
 import { clinicDate, money } from "@/lib/demo-format";
 import { quoteTotal } from "@/lib/quotes";
-import { blankSignatures } from "@/lib/signatures";
 import { quoteStatuses, type DemoData, type Quote } from "@/store/demo-data";
 import { useOdontoBrain, type QuoteDraft } from "@/store/odontobrain-context";
 import { useClinicRole } from "@/store/clinic-profile";
@@ -67,7 +65,7 @@ function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
   const patient = data.patients.find(({ id }) => id === quote.patientId);
   const dentist = data.dentists.find(({ id }) => id === quote.dentistId);
   const installmentCount = data.financialEntries.filter((entry) => entry.quoteId === quote.id).length;
-  const dirty = draft.items !== quote.items || draft.panoramic !== quote.panoramic || draft.followUp !== quote.followUp || draft.status !== quote.status || draft.signatures !== quote.signatures;
+  const dirty = draft.items !== quote.items || draft.panoramic !== quote.panoramic || draft.followUp !== quote.followUp || draft.status !== quote.status;
 
   function edit(patch: Partial<QuoteDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -154,10 +152,6 @@ function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
 
       <PanoramicCanvas value={draft.panoramic} onChange={(panoramic) => edit({ panoramic })} />
       <TreatmentPlan items={visibleItems} locked={approved} onChange={(items) => edit({ items })} />
-
-      <div className="surface-card rounded-lg p-4 sm:p-5 print:border-0 print:p-0">
-        <SignatureSection value={draft.signatures ?? blankSignatures()} onChange={(signatures) => edit({ signatures })} />
-      </div>
 
       <footer className="surface-card quote-total flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3.5 sm:px-5">
         <p className="text-sm text-slate-600">

@@ -1,7 +1,6 @@
 import { clinicDate, shiftDate } from "@/lib/demo-format";
 import { newPanoramicPlan, type PanoramicPlan, type Specialty } from "@/lib/quotes";
 import type { DocumentDraft, Signatures } from "@/lib/signatures";
-import { demoAestheticCases, type AestheticCase } from "@/lib/aesthetic-cases";
 import type { AssistantInvite, AssistantMember, ClinicMessage, ReceiptMovement, ReceptionAlert } from "./clinic-collaboration";
 import { clinicDetails, demoCashEntries, demoDentistCros, demoPatientContacts, demoStockCosts, demoReceivableDetails } from "./operations-seed";
 
@@ -128,7 +127,6 @@ export type DemoData = {
   quotes: Quote[];
   financialEntries: FinancialEntry[];
   cashEntries: CashEntry[];
-  aestheticCases?: AestheticCase[];
   cashExclusions?: Record<string, ReceiptMovement[]>;
   documentDrafts?: Record<string, DocumentDraft>;
   inventory: {
@@ -231,7 +229,6 @@ export function createDemoData(): DemoData {
       { id: "f10", patientId: "felipe", description: "Parcela da placa miorrelaxante", amount: 680, billedOn: today, dueOn: shiftDate(today, 35), status: "open" },
     ].map((entry): FinancialEntry => ({ ...entry, status: entry.status as FinancialEntry["status"], ...demoReceivableDetails(entry.id, entry.dueOn) })),
     cashEntries: demoCashEntries(today),
-    aestheticCases: demoAestheticCases(),
     inventory: [
       { id: "resina-a2", name: "Resina composta A2", quantity: 3, minimum: 5, expiresOn: shiftDate(today, 180) },
       { id: "anestesico", name: "Lidocaína 2% com epinefrina", quantity: 18, minimum: 10, expiresOn: shiftDate(today, 12) },

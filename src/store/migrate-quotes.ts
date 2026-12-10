@@ -1,5 +1,4 @@
 import { clinicDate, shiftDate } from "@/lib/demo-format";
-import { demoAestheticCases } from "@/lib/aesthetic-cases";
 import { newPanoramicPlan, type Specialty } from "@/lib/quotes";
 import type { DemoData, LabStatus, Quote, QuoteStatus } from "./demo-data";
 import { clinicDetails, demoCashEntries, demoDentistCros, demoPatientContacts, demoReceivableDetails, demoStockCosts } from "./operations-seed";
@@ -60,7 +59,6 @@ export function migrateDemoData(data: Omit<DemoData, "quotes"> & { quotes: (Quot
       code: patient.code ?? demoPatientContacts[index]?.code ?? patient.id,
     })),
     cashEntries: data.cashEntries ?? demoCashEntries(clinicDate()),
-    aestheticCases: data.aestheticCases ?? demoAestheticCases().filter((item) => data.patients.some(({ id }) => id === item.patientId)),
     financialEntries: data.financialEntries.map((entry) => {
       const defaults = demoReceivableDetails(entry.id, entry.dueOn);
       const dentistId = quotes.find(({ id }) => id === entry.quoteId)?.dentistId ?? defaults.dentistId;

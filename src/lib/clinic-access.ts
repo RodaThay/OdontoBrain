@@ -7,7 +7,7 @@ export const roleNames: Record<ClinicRole, string> = {
 
 export const invitePath = "/acesso/convite-assistente";
 
-const assistantRoutes = ["/dashboard", "/agenda", "/pacientes", "/orcamentos", "/laboratorio", "/estetica", "/estoque", "/documentos"];
+const assistantRoutes = ["/dashboard", "/agenda", "/pacientes", "/orcamentos", "/laboratorio", "/estoque", "/documentos"];
 
 export function canAccessClinicRoute(role: ClinicRole, pathname: string) {
   return role === "doctor" || pathname === invitePath || assistantRoutes.some((route) =>

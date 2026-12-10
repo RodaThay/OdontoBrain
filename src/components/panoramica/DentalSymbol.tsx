@@ -1,12 +1,12 @@
 import { useId } from "react";
-import { dentalPhotos, type PieceKind } from "@/lib/quotes";
+import type { PieceKind } from "@/lib/quotes";
 
 export function DentalSymbol({ kind, photo }: { kind: PieceKind; photo?: string }) {
   const id = useId();
   const surface = `${id}-surface`;
   const shadow = `${id}-shadow`;
-  if (kind === "crown" || kind === "implant" || kind === "graft") {
-    return <image href={photo ?? dentalPhotos[kind]} x={-45} y={-42} width={90} height={84} preserveAspectRatio="xMidYMid meet" />;
+  if (photo) {
+    return <image href={photo} x={-45} y={-42} width={90} height={84} preserveAspectRatio="xMidYMid meet" />;
   }
   switch (kind) {
     case "bridge":
@@ -48,4 +48,5 @@ export function DentalSymbol({ kind, photo }: { kind: PieceKind; photo?: string 
         </g>
       );
   }
+  return null;
 }

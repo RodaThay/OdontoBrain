@@ -1,7 +1,6 @@
 import { clinicDate, validDate } from "@/lib/demo-format";
 import { sumMoney } from "@/lib/calculations/finance";
 import type { DocumentDraft } from "@/lib/signatures";
-import { aestheticStages, aestheticTypes, type AestheticCaseDetails, type AestheticPhoto, type AestheticStage } from "@/lib/aesthetic-cases";
 import { labStatusLabels, type CashEntry, type Clinic, type DemoData, type Dentist, type FinancialEntry, type LabStatus, type Procedure } from "./demo-data";
 
 export type Payment = { date: string; cardFee: number; laboratoryCost: number; dentistId?: string };
@@ -113,34 +112,6 @@ export function removeProcedure(data: DemoData, procedureId: string): DemoData {
 
 export function storeDocumentDraft(data: DemoData, key: string, draft: DocumentDraft): DemoData {
   return { ...data, documentDrafts: { ...data.documentDrafts, [key]: draft } };
-}
-
-export function addAestheticCase(data: DemoData, details: AestheticCaseDetails): DemoData | string {
-  if (!data.patients.some(({ id }) => id === details.patientId) || !Object.hasOwn(aestheticTypes, details.type) || !Object.hasOwn(aestheticStages, details.stage)) {
-    return "Selecione o paciente, o tipo e a etapa do planejamento.";
-  }
-  if (details.value !== null && (!Number.isFinite(details.value) || details.value < 0 || details.value > 9999999)) return "Informe um valor válido.";
-  const item = {
-    ...details,
-    id: id(),
-    teeth: details.teeth.trim(),
-    shade: details.shade.trim().toUpperCase(),
-    material: details.material.trim(),
-    value: details.value === null ? null : Math.round(details.value * 100) / 100,
-    photos: {},
-  };
-  return { ...data, aestheticCases: [...(data.aestheticCases ?? []), item] };
-}
-
-export function changeAestheticStage(data: DemoData, id: string, stage: AestheticStage): DemoData | string {
-  if (!Object.hasOwn(aestheticStages, stage) || !data.aestheticCases?.some((item) => item.id === id)) return "Caso ou etapa indisponível.";
-  return { ...data, aestheticCases: data.aestheticCases.map((item) => item.id === id ? { ...item, stage } : item) };
-}
-
-export function saveAestheticPhoto(data: DemoData, id: string, side: AestheticPhoto, url: string): DemoData | string {
-  if ((side !== "before" && side !== "after") || !/^data:image\/(webp|jpeg);base64,/.test(url) || url.length > 190000) return "Escolha uma foto válida para comparar.";
-  if (!data.aestheticCases?.some((item) => item.id === id)) return "Caso indisponível.";
-  return { ...data, aestheticCases: data.aestheticCases.map((item) => item.id === id ? { ...item, photos: { ...item.photos, [side]: url } } : item) };
 }
 
 export function editSettings(data: DemoData, clinic: ClinicSettings, dentists: Dentist[]): DemoData | string {

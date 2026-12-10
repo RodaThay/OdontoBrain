@@ -10,7 +10,4 @@ Licença: domínio público conforme a declaração do autor.
 Original: https://commons.wikimedia.org/wiki/File:Dentalimplant.JPG
 Adaptação: recorte, remoção do fundo e ajuste de saturação.
 
-enxerto.png — Fotografia de grânulos, figura 2 de Current Concepts in Bone Graft Substitutes,
-Marie Leteve e Norbert Passuti, 2018. Licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
-Original: https://doi.org/10.4236/njgc.2018.83004
-Adaptação: recorte e remoção do fundo.
+O catálogo em coroas/, implantes/, parafusos/ e enxerto.png foi recortado a partir das imagens fornecidas em raw/.

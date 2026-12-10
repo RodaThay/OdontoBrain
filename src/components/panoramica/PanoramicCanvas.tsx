@@ -1,11 +1,11 @@
 "use client";
 
-import { Eraser, Hand, ImagePlus, Pencil, ScanLine, Undo2, Upload, X } from "lucide-react";
+import { Eraser, Hand, ImagePlus, Pencil, ScanLine, Undo2, X } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { clinicalColors, dentalPieces, newPanoramicPlan, placeablePieces, type ClinicalColor, type ClinicalStroke, type DentalPiece, type PanoramicPlan, type PanoramicSource, type PhotoPieceKind, type PieceKind, type Point } from "@/lib/quotes";
-import { prepareLocalImage } from "@/lib/prepare-local-image";
+import { clinicalColors, newPanoramicPlan, pieceLabel, piecePhoto, type CatalogPiece, type ClinicalColor, type ClinicalStroke, type DentalPiece, type PanoramicPlan, type PanoramicSource, type Point } from "@/lib/quotes";
 import { cn } from "@/lib/utils";
 import { compressRadiograph } from "./compress-radiograph";
+import { DentalPiecePalette } from "./DentalPiecePalette";
 import { DentalSymbol } from "./DentalSymbol";
 import { PanoramicModel } from "./PanoramicModel";
 
@@ -48,12 +48,10 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
   const [rotating, setRotating] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [preparingPiece, setPreparingPiece] = useState(false);
   const [history, setHistory] = useState<ClinicalStroke[][]>([]);
   const selected = value.pieces.find(({ id }) => id === selectedId);
   const selection = draftPiece ?? selected;
-  const busy = isLoading || preparingPiece;
-  const ready = !!onChange && !!value.source && !busy;
+  const ready = !!onChange && !!value.source && !isLoading;
 
   function canReplace() {
     return (value.pieces.length === 0 && value.strokes.length === 0)
@@ -80,33 +78,18 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
     }
   }
 
-  async function uploadPiece(kind: PhotoPieceKind, file: File) {
-    if (busy || !onChange) return;
-    setError("");
-    setPreparingPiece(true);
-    try {
-      const png = await prepareLocalImage(file, "piece");
-      onChange({ ...value, piecePhotos: { ...value.piecePhotos, [kind]: png } });
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "Não foi possível abrir o PNG da peça.");
-    } finally {
-      setPreparingPiece(false);
-    }
-  }
-
-  function resetPiece(kind: PhotoPieceKind) {
-    const photos = { ...value.piecePhotos };
-    delete photos[kind];
-    onChange?.({ ...value, piecePhotos: photos });
-  }
-
-  function addPiece(kind: PieceKind) {
+  function addPiece(choice: CatalogPiece) {
     const position = startingPositions.find(({ x, y }) => value.pieces.every((item) => Math.hypot(x - item.x, y - item.y) > 62 * (item.scale + 0.7)))
       ?? startingPositions[value.pieces.length % startingPositions.length];
-    const piece: DentalPiece = { id: crypto.getRandomValues(new Uint32Array(2)).join("-"), kind, ...position, scale: 1.35, rotation: 0 };
+    const piece: DentalPiece = { id: crypto.getRandomValues(new Uint32Array(2)).join("-"), ...choice, ...position, scale: 1.35, rotation: 0 };
     setTool("select");
     setSelectedId(piece.id);
     onChange?.({ ...value, pieces: [...value.pieces, piece] });
+    requestAnimationFrame(() => focusPiece(piece.id));
+  }
+
+  function focusPiece(id: string) {
+    svg.current?.querySelector<SVGGElement>(`[data-piece-id="${id}"]`)?.focus({ preventScroll: true });
   }
 
   function changePiece(piece: DentalPiece) {
@@ -150,6 +133,7 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
     const position = canvasPoint(event, target);
     if (!position) return;
     event.stopPropagation();
+    focusPiece(piece.id);
     setTool("select");
     setSelectedId(piece.id);
     gesture.current = { kind: "piece", pointerId: event.pointerId, piece, initial: piece, origin: position, action };
@@ -228,17 +212,17 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-card-border px-4 py-3 sm:px-5">
         <h2 id="image-view" className="text-base font-semibold">Radiografia panorâmica</h2>
         {onChange && <div className="flex flex-wrap gap-2 print:hidden">
-          <label className={cn("button-secondary cursor-pointer focus-within:outline-2 focus-within:outline-primary", busy && "pointer-events-none opacity-60")}>
+          <label className={cn("button-secondary cursor-pointer focus-within:outline-2 focus-within:outline-primary", isLoading && "pointer-events-none opacity-60")}>
             <ImagePlus size={17} strokeWidth={1.75} aria-hidden="true" />
             {isLoading ? "Preparando radiografia…" : "Subir Radiografia"}
-            <input aria-label="Subir Radiografia" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={busy} className="sr-only"
+            <input aria-label="Subir Radiografia" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={isLoading} className="sr-only"
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = "";
                 if (file) void upload(file);
               }} />
           </label>
-          <button type="button" className="button-secondary disabled:opacity-50" disabled={busy || value.source?.kind === "model"} onClick={() => {
+          <button type="button" className="button-secondary disabled:opacity-50" disabled={isLoading || value.source?.kind === "model"} onClick={() => {
             if (!canReplace()) return;
             setError("");
             replace({ kind: "model" });
@@ -305,7 +289,7 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
             {value.pieces.map((item) => {
               const piece = draftPiece?.id === item.id ? draftPiece : item;
               return (
-                <g key={piece.id} role={onChange ? "button" : undefined} tabIndex={onChange ? 0 : undefined} aria-label={dentalPieces[piece.kind]} aria-pressed={onChange ? selectedId === piece.id : undefined}
+                <g key={piece.id} data-piece-id={piece.id} role={onChange ? "button" : undefined} tabIndex={onChange ? 0 : undefined} aria-label={pieceLabel(piece)} aria-pressed={onChange ? selectedId === piece.id : undefined}
                   className={onChange && tool !== "eraser" ? "cursor-grab active:cursor-grabbing" : undefined}
                   transform={`translate(${piece.x} ${piece.y}) rotate(${piece.rotation}) scale(${piece.scale})`}
                   onPointerDown={onChange ? (event) => {
@@ -317,7 +301,7 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
                     }
                   } : undefined} onKeyDown={onChange ? (event) => pieceKey(event, piece) : undefined}>
                   <rect x="-48" y="-43" width="96" height="86" rx="6" fill="transparent" />
-                  <DentalSymbol kind={piece.kind} photo={piece.kind === "crown" || piece.kind === "implant" || piece.kind === "graft" ? value.piecePhotos?.[piece.kind] : undefined} />
+                  <DentalSymbol kind={piece.kind} photo={piecePhoto(piece, value.piecePhotos)} />
                 </g>
               );
             })}
@@ -378,42 +362,13 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
             }}>Limpar traços</button>
           </div>
         </div>
-        <div className="mt-2 grid grid-cols-2 gap-2 xl:grid-cols-4">
-          {placeablePieces.map((kind) => {
-            const photo = kind === "extraction" ? undefined : value.piecePhotos?.[kind];
-            return (
-              <div key={kind} className="flex min-h-15 min-w-0 items-center rounded-lg border border-card-border hover:border-primary">
-                <button type="button" disabled={!ready} onClick={() => addPiece(kind)} aria-label={`Adicionar ${dentalPieces[kind]}`}
-                  className="flex min-h-15 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-medium text-slate-700 disabled:opacity-50">
-                  <svg viewBox="-52 -47 104 94" className="size-9 shrink-0 rounded-md bg-sidebar" aria-hidden="true"><DentalSymbol kind={kind} photo={photo} /></svg>
-                  {kind === "extraction" ? "X · Exodontia" : dentalPieces[kind]}
-                </button>
-                {kind !== "extraction" && (
-                  <div className="flex shrink-0 flex-col pr-1">
-                    <label title="Trocar foto da peça" className="relative grid size-7 cursor-pointer place-items-center rounded-md text-slate-600 hover:bg-teal-50 hover:text-teal-800 focus-within:outline-2 focus-within:outline-primary">
-                      <Upload size={14} strokeWidth={1.75} aria-hidden="true" />
-                      <input type="file" accept="image/png,.png" className="sr-only" disabled={busy} aria-label={`Trocar imagem de ${dentalPieces[kind]}`}
-                        onChange={(event) => {
-                          const file = event.currentTarget.files?.[0];
-                          event.currentTarget.value = "";
-                          if (file) void uploadPiece(kind, file);
-                        }} />
-                    </label>
-                    {photo && <button type="button" title="Restaurar foto padrão" aria-label={`Restaurar imagem de ${dentalPieces[kind]}`} disabled={busy}
-                      className="grid size-7 place-items-center rounded-md text-slate-600 hover:bg-slate-100" onClick={() => resetPiece(kind)}><Undo2 size={14} strokeWidth={1.75} /></button>}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        <div className="mt-2 flex justify-between gap-2 text-xs text-slate-600">
-          {preparingPiece && <span role="status">Preparando peça…</span>}
-          <a className="ml-auto text-teal-800 hover:underline" href="/dental-assets/credits.txt" target="_blank" rel="noreferrer">Créditos das fotografias</a>
+        <DentalPiecePalette disabled={!ready} onAdd={addPiece} />
+        <div className="mt-2 text-right text-xs">
+          <a className="text-teal-800 hover:underline" href="/dental-assets/credits.txt" target="_blank" rel="noreferrer">Créditos das imagens</a>
         </div>
         {selected && (
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-teal-100 bg-teal-50 px-3 py-2 text-xs text-slate-700">
-            <span className="font-semibold text-teal-900">{dentalPieces[selected.kind]}</span>
+            <span className="font-semibold text-teal-900">{pieceLabel(selected)}</span>
             <label className="flex items-center gap-2">
               Tamanho <input type="range" min=".4" max="3" step=".05" value={selected.scale} className="w-24 accent-primary"
                 onChange={(event) => changePiece({ ...selected, scale: Number(event.target.value) })} />

@@ -4,12 +4,11 @@ import { createContext, useContext, useSyncExternalStore, type ReactNode } from 
 import { clinicDate, timeInMinutes } from "@/lib/demo-format";
 import { installmentDueDate, newPanoramicPlan, quoteTotal } from "@/lib/quotes";
 import type { DocumentDraft } from "@/lib/signatures";
-import type { AestheticCaseDetails, AestheticPhoto, AestheticStage } from "@/lib/aesthetic-cases";
 import { createDemoData, type Appointment, type AppointmentStatus, type CashEntry, type Clinic, type DemoData, type Dentist, type FinancialEntry, type LabStatus, type Procedure, type Quote } from "./demo-data";
 import { migrateDemoData } from "./migrate-quotes";
 import { addMember, addMessage, markMessagesRead, redeemInvite, removeMember, uniqueId, type NewMember, type ReceiptMovement } from "./clinic-collaboration";
 import { getClinicRole } from "./clinic-profile";
-import { addAestheticCase, addCash, addGuide, addLabJob, addMaterial, addProcedure, changeAestheticStage, changeLabStatus, editSettings, moveStock, reconcileGuide, removeProcedure, saveAestheticPhoto, settle, storeDocumentDraft, type ClinicSettings, type GuideDetails, type Payment } from "./operations";
+import { addCash, addGuide, addLabJob, addMaterial, addProcedure, changeLabStatus, editSettings, moveStock, reconcileGuide, removeProcedure, settle, storeDocumentDraft, type ClinicSettings, type GuideDetails, type Payment } from "./operations";
 
 const STORAGE_KEY = "odontobrain-demo-v1";
 const listeners = new Set<() => void>();
@@ -270,9 +269,6 @@ async function commitOperation(change: (data: DemoData) => DemoData | string, re
 }
 
 const operations = {
-  createAestheticCase: (details: AestheticCaseDetails) => commitOperation((data) => addAestheticCase(data, getClinicRole() === "doctor" ? details : { ...details, value: null })),
-  updateAestheticStage: (id: string, stage: AestheticStage) => commitOperation((data) => changeAestheticStage(data, id, stage)),
-  updateAestheticPhoto: (id: string, side: AestheticPhoto, url: string) => commitOperation((data) => saveAestheticPhoto(data, id, side, url)),
   createProcedure: (procedure: Omit<Procedure, "id">) => commitOperation((data) => addProcedure(data, procedure), true),
   deleteProcedure: (id: string) => commitOperation((data) => removeProcedure(data, id), true),
   createLabJob: (job: Omit<DemoData["labJobs"][number], "id">) => commitOperation((data) => addLabJob(data, job)),
