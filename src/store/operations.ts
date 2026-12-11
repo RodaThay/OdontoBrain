@@ -1,6 +1,7 @@
 import { clinicDate, validDate } from "@/lib/demo-format";
 import { sumMoney } from "@/lib/calculations/finance";
 import type { DocumentDraft } from "@/lib/signatures";
+import { costCategories, pricingSpecialties, type FixedCost } from "@/lib/calculations/pricing";
 import { labStatusLabels, type CashEntry, type Clinic, type DemoData, type FinancialEntry, type LabStatus, type Procedure } from "./demo-data";
 
 export type Payment = { date: string; cardFee: number; laboratoryCost: number; dentistId?: string };
@@ -75,14 +76,31 @@ export function addLabJob(data: DemoData, job: Omit<DemoData["labJobs"][number],
   return { ...data, labJobs: [...data.labJobs, next] };
 }
 
-export function addProcedure(data: DemoData, procedure: Omit<Procedure, "id">): DemoData | string {
-  const { name, duration, material, laboratory, taxes, cardFee, commission, margin } = procedure;
-  if (!name.trim() || !Number.isInteger(duration) || duration < 1 || duration > 480 ||
-    ![material, laboratory].every((value) => Number.isFinite(value) && value >= 0 && value <= 999999) ||
-    ![taxes, cardFee, commission, margin].every((value) => Number.isFinite(value) && value >= 0 && value <= 100)) {
-    return "Revise o nome, a duração, os custos e percentuais.";
+export function saveFixedCost(data: DemoData, cost: Omit<FixedCost, "id">, costId?: string): DemoData | string {
+  if (!cost.name.trim() || !Object.hasOwn(costCategories, cost.category) || !Number.isFinite(cost.amount) || cost.amount < 0 || cost.amount > 999999) {
+    return "Revise o nome, a categoria e o valor mensal do custo.";
   }
-  return { ...data, procedures: [...data.procedures, { ...procedure, id: id(), name: name.trim() }] };
+  if (costId && !data.clinic.fixedCosts.some(({ id }) => id === costId)) return "Custo fixo não encontrado.";
+  const item = { ...cost, id: costId ?? id(), name: cost.name.trim() };
+  const fixedCosts = costId ? data.clinic.fixedCosts.map((cost) => cost.id === costId ? item : cost) : [...data.clinic.fixedCosts, item];
+  return { ...data, clinic: { ...data.clinic, fixedCosts } };
+}
+
+export function saveProcedure(data: DemoData, procedure: Omit<Procedure, "id">, procedureId?: string): DemoData | string {
+  const { name, specialty, duration, material, laboratory, currentPrice, desiredPrice, rateOverrides, dentistPay } = procedure;
+  const amount = (value: number) => Number.isFinite(value) && value >= 0 && value <= 999999;
+  const percent = (value: number) => Number.isFinite(value) && value >= 0 && value <= 100;
+  const validMinutes = (value: number) => Number.isInteger(value) && value >= 1 && value <= 480;
+  if (!name.trim() || !pricingSpecialties.includes(specialty) || !validMinutes(duration) ||
+    ![material, laboratory, currentPrice, desiredPrice, dentistPay.value].every(amount) ||
+    !Object.values(rateOverrides).every(percent) || (dentistPay.kind === "percentage" && !percent(dentistPay.value)) ||
+    (dentistPay.kind === "daily" && (!Number.isFinite(dentistPay.hours) || dentistPay.hours < 0.01 || dentistPay.hours > 24 || !validMinutes(dentistPay.minutes)))) {
+    return "Revise o nome, a especialidade, a duração, os custos, os preços e os percentuais.";
+  }
+  const found = data.procedures.find((item) => item.id === procedureId);
+  if (procedureId && !found) return "Procedimento não encontrado.";
+  const updated = { ...procedure, id: procedureId ?? id(), name: name.trim() };
+  return { ...data, procedures: found ? data.procedures.map((item) => item.id === found.id ? updated : item) : [...data.procedures, updated] };
 }
 
 export function removeProcedure(data: DemoData, procedureId: string): DemoData {

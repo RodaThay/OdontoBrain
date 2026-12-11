@@ -20,7 +20,7 @@ export function ClinicShell({ children }: { children: ReactNode }) {
   }, [allowed, role, router]);
 
   return (
-    <div className="min-h-screen bg-app-background lg:flex">
+    <div className="min-h-screen bg-white lg:flex">
       <AppSidebar />
       <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 px-4 pt-6 pb-24 sm:px-7 lg:px-8 lg:pt-8 2xl:px-10 print:pb-0">
         {allowed ? children : role === "assistant" ? (

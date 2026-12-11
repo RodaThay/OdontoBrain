@@ -3,6 +3,10 @@
 @theme static {
   --color-sidebar: #091518;
   --color-sidebar-hover: #12262B;
+  --color-sidebar-surface: #F7F8FA;
+  --color-sidebar-border: #E4E7EC;
+  --color-sidebar-active: #ECEEF2;
+  --color-sidebar-ink: #111827;
   --color-primary: #0D9488;
   --color-primary-hover: #0F766E;
   --color-app-background: #F8FAFC;
@@ -213,6 +217,10 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 
   .quote-treatment thead {
     display: table-header-group;
+  }
+
+  .quote-radiograph-plane {
+    transform: none;
   }
 
   .quote-radiograph svg {

@@ -1,6 +1,7 @@
 import type { Quote } from "@/store/demo-data";
+import { pricingSpecialties } from "./calculations/pricing";
 
-export const specialties = ["Periodontia", "Cirurgia", "Dentística", "Prótese", "Ortodontia", "Endodontia", "Implantodontia"] as const;
+export const specialties = [...pricingSpecialties, "Prótese", "Implantodontia"] as const;
 export type Specialty = (typeof specialties)[number];
 
 export const clinicalColors = {

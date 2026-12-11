@@ -2,9 +2,9 @@
 
 import { CalendarField } from "@/components/ui/CalendarField";
 import { FileText, Printer } from "lucide-react";
-import Image from "next/image";
 import { useState } from "react";
 import { DemoLoading } from "@/components/ui/DemoLoading";
+import { BrandEmblem } from "@/components/layout/BrandEmblem";
 import { OperationFeedback } from "@/components/ui/OperationsUi";
 import { SignatureSection } from "@/components/ui/SignatureSection";
 import { documentTemplates, type DocumentKind } from "@/lib/document-templates";
@@ -61,7 +61,7 @@ export default function DocumentsPage() {
         </section>
         <article className="surface-card document-paper min-w-0 space-y-5 rounded-lg p-5 sm:p-7 print:rounded-none print:border-0 print:p-0" aria-label="Prévia do documento">
           <header className="flex items-start gap-3 border-b border-card-border pb-4">
-            <Image src="/brand/logo-odontobrain.svg" alt="" width={39} height={39} className="hidden print:block" />
+            <BrandEmblem size={39} className="hidden print:inline-flex" />
             <div><p className="text-base font-semibold">{clinic.name}</p><p className="mt-0.5 text-sm text-slate-600">{clinic.cro}</p><p className="mt-1 text-xs text-slate-600">{[clinic.address, clinic.phone].filter(Boolean).join(" · ")}</p></div>
           </header>
           <div>

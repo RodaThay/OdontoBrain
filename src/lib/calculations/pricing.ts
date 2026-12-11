@@ -1,32 +1,83 @@
-type PricingInputs = {
+export const pricingSpecialties = [
+  "Dentística", "Endodontia", "Periodontia", "Prótese Convencional", "Cirurgia", "Implante - Cirúrgica",
+  "Implante - Protética", "Ortodontia", "Radiologia", "Estética", "Harmonização Orofacial", "Urgências",
+] as const;
+export type PricingSpecialty = (typeof pricingSpecialties)[number];
+
+export const costCategories = {
+  team: "Equipe e Encargos",
+  structure: "Estrutura e Utilidades",
+  maintenance: "Manutenção e Insumos",
+  administration: "Administrativo e Fundos de Reserva",
+};
+export type CostCategory = keyof typeof costCategories;
+export type FixedCost = { id: string; name: string; amount: number; category: CostCategory };
+
+export const rateLabels = {
+  cardFee: "Taxa Média Cartão (%)",
+  taxes: "Imposto (%)",
+  commission: "Comissões (%)",
+  delinquency: "Inadimplência (%)",
+};
+export type PricingRates = Record<keyof typeof rateLabels, number>;
+export const defaultPricing = {
+  totalHours: 160, idleRate: 20, evaluationRate: 15, discountRate: 30,
+  rates: { cardFee: 3.2, taxes: 6, commission: 25, delinquency: 2 } satisfies PricingRates,
+};
+export type PricingSettings = typeof defaultPricing;
+export type PricingParameter = keyof Omit<PricingSettings, "rates"> | keyof PricingRates;
+
+export type DentistPay =
+  | { kind: "fixed" | "percentage"; value: number }
+  | { kind: "daily"; value: number; hours: number; minutes: number };
+
+export type PricingProcedure = {
+  id: string;
+  name: string;
+  specialty: PricingSpecialty;
   duration: number;
   material: number;
   laboratory: number;
-  taxes: number;
-  cardFee: number;
-  commission: number;
-  margin: number;
+  currentPrice: number;
+  desiredPrice: number;
+  rateOverrides: Partial<PricingRates>;
+  dentistPay: DentistPay;
 };
 
-function roundPriceUp(amount: number): number {
-  return Math.ceil(Number((amount * 100).toFixed(8))) / 100;
+export function dailyDentistValue(value: number, hours: number, minutes: number) {
+  return hours > 0 ? value / hours / 60 * minutes : 0;
 }
 
-export function calculateProcedurePrice(inputs: PricingInputs, costPerMinute: number | null) {
-  const fees = (inputs.taxes + inputs.cardFee + inputs.commission) / 100;
-  const margin = inputs.margin / 100;
+export function tablePrice(desiredPrice: number, discountRate: number) {
+  return Math.ceil(Number((desiredPrice / (1 - discountRate / 100) * 100).toFixed(8))) / 100;
+}
 
-  if (costPerMinute === null || inputs.duration <= 0 || fees >= 1) {
-    return { minimum: null, suggested: null, profit: null };
-  }
+export function calculateScenario(procedure: PricingProcedure, costPerMinute: number, settings: PricingSettings, price: number) {
+  const rates = { ...settings.rates, ...procedure.rateOverrides };
+  const fixed = procedure.duration * costPerMinute;
+  const variable = price * (rates.cardFee + rates.commission + rates.delinquency) / 100 + procedure.laboratory + procedure.material;
+  const tax = price * rates.taxes / 100;
+  const pay = procedure.dentistPay;
+  const dentist = pay.kind === "daily" ? dailyDentistValue(pay.value, pay.hours, pay.minutes)
+    : pay.kind === "percentage" ? price * pay.value / 100 : pay.value;
+  const profit = price - fixed - variable - tax - dentist;
+  const margin = price > 0 ? profit / price * 100 : null;
+  return { price, fixed, variable, tax, dentist, profit, margin };
+}
 
-  const cost = inputs.duration * costPerMinute + inputs.material + inputs.laboratory;
-  const minimum = roundPriceUp(cost / (1 - fees));
+export function calculatePricing(procedure: PricingProcedure, costPerMinute: number, settings: PricingSettings) {
+  const { currentPrice, desiredPrice } = procedure;
+  const price = tablePrice(desiredPrice, settings.discountRate);
+  return {
+    current: calculateScenario(procedure, costPerMinute, settings, currentPrice),
+    desired: calculateScenario(procedure, costPerMinute, settings, desiredPrice),
+    table: calculateScenario(procedure, costPerMinute, settings, price),
+    discount: price - desiredPrice,
+  };
+}
 
-  if (fees + margin >= 1) return { minimum, suggested: null, profit: null };
-
-  const suggested = roundPriceUp(cost / (1 - fees - margin));
-  const profit = (suggested * (1 - fees)) - cost;
-
-  return { minimum, suggested, profit };
+export function marginStatus({ margin, profit }: ReturnType<typeof calculateScenario>) {
+  if (Number(profit.toFixed(10)) < 0) return "Prejuízo";
+  if (margin === null) return "Sem preço";
+  return Number(margin.toFixed(10)) < 15 ? "Margem Baixa" : "Saudável";
 }

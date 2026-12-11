@@ -1,14 +1,22 @@
 import { clinicDate, shiftDate } from "@/lib/demo-format";
 import { newPanoramicPlan, type Specialty } from "@/lib/quotes";
-import type { DemoData, LabStatus, Quote, QuoteStatus } from "./demo-data";
+import { defaultPricing } from "@/lib/calculations/pricing";
+import type { Clinic, DemoData, LabStatus, Quote, QuoteStatus } from "./demo-data";
 import { clinicDetails, demoCashEntries, demoDentistCros, demoDentistRooms, demoPatientContacts, demoReceivableDetails, demoStockCosts } from "./operations-seed";
+import { migrateFixedCosts, migrateProcedures } from "./pricing-seed";
 
 type LegacyQuote = Pick<Quote, "id" | "patientId"> & {
   status: Exclude<QuoteStatus, "lost">;
   items: { procedureId: string; quantity: number; unitPrice: number }[];
 };
 
-export function migrateDemoData(data: Omit<DemoData, "quotes"> & { quotes: (Quote | LegacyQuote)[] }): DemoData {
+type StoredDemo = Omit<DemoData, "quotes" | "procedures" | "clinic"> & {
+  quotes: (Quote | LegacyQuote)[];
+  procedures: Parameters<typeof migrateProcedures>[0];
+  clinic: Omit<Clinic, "pricing" | "fixedCosts"> & { pricing?: Clinic["pricing"]; fixedCosts: Parameters<typeof migrateFixedCosts>[0] };
+};
+
+export function migrateDemoData(data: StoredDemo): DemoData {
   const defaults: Record<string, { dentistId: string; specialty: Specialty; region: string }> = {
     "OB-1024": { dentistId: "laura", specialty: "Prótese", region: "14, 15" },
     "OB-1025": { dentistId: "rafael", specialty: "Cirurgia", region: "35, 36" },
@@ -46,13 +54,14 @@ export function migrateDemoData(data: Omit<DemoData, "quotes"> & { quotes: (Quot
   return {
     ...data,
     quotes,
-    procedures: data.procedures.filter(({ id }) => id !== "placa").map((procedure) => ({
-      ...procedure,
-      name: procedure.id === "endodontia" ? "Endodontia" : procedure.id === "implante" ? "Implante" : procedure.name,
-    })),
+    procedures: data.clinic.pricing ? data.procedures as DemoData["procedures"] : migrateProcedures(data.procedures),
     appointments: data.appointments.map((appointment) => appointment.procedureId === "placa" && !appointment.procedureName
       ? { ...appointment, procedureName: "Placa miorrelaxante" } : appointment),
-    clinic: { ...clinicDetails, ...data.clinic },
+    clinic: {
+      ...clinicDetails, ...data.clinic,
+      pricing: data.clinic.pricing ?? { ...defaultPricing, totalHours: data.clinic.hoursPerMonth || defaultPricing.totalHours },
+      fixedCosts: data.clinic.pricing ? data.clinic.fixedCosts as Clinic["fixedCosts"] : migrateFixedCosts(data.clinic.fixedCosts),
+    },
     dentists: data.dentists.map((dentist, index) => ({
       ...dentist,
       cro: dentist.cro ?? demoDentistCros[index] ?? "",

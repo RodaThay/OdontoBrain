@@ -2,10 +2,10 @@
 
 import { CalendarField } from "@/components/ui/CalendarField";
 import { ArrowLeft, Check, Printer, Save, X } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { DemoLoading } from "@/components/ui/DemoLoading";
+import { BrandEmblem } from "@/components/layout/BrandEmblem";
 import { clinicDate, money } from "@/lib/demo-format";
 import { quoteTotal } from "@/lib/quotes";
 import { quoteStatuses, type DemoData, type Quote } from "@/store/demo-data";
@@ -105,7 +105,7 @@ function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
   return (
     <article className="quote-print space-y-5">
       <div className="hidden print:flex print:items-center print:gap-2 print:border-b print:border-card-border print:pb-3">
-        <Image src="/brand/logo-odontobrain.svg" alt="" width={32} height={32} />
+        <BrandEmblem />
         <p className="font-semibold">OdontoBrain <span className="font-normal text-slate-600">· {data.clinic.name}</span></p>
       </div>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -151,7 +151,7 @@ function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
       </div>
 
       <PanoramicCanvas value={draft.panoramic} onChange={(panoramic) => edit({ panoramic })} />
-      <TreatmentPlan items={visibleItems} locked={approved} onChange={(items) => edit({ items })} />
+      <TreatmentPlan items={visibleItems} locked={approved} catalog={data.procedures} discountRate={data.clinic.pricing.discountRate} onChange={(items) => edit({ items })} />
 
       <footer className="surface-card quote-total flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3.5 sm:px-5">
         <p className="text-sm text-slate-600">

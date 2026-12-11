@@ -4,12 +4,13 @@ import { createContext, useContext, useSyncExternalStore, type ReactNode } from 
 import { clinicDate, timeInMinutes } from "@/lib/demo-format";
 import { installmentDueDate, newPanoramicPlan, quoteTotal } from "@/lib/quotes";
 import type { DocumentDraft } from "@/lib/signatures";
-import { createDemoData, type Appointment, type AppointmentStatus, type CashEntry, type Clinic, type DemoData, type FinancialEntry, type LabStatus, type Procedure, type Quote } from "./demo-data";
+import { rateLabels, type FixedCost, type PricingParameter } from "@/lib/calculations/pricing";
+import { createDemoData, type Appointment, type AppointmentStatus, type CashEntry, type DemoData, type FinancialEntry, type LabStatus, type Procedure, type Quote } from "./demo-data";
 import { migrateDemoData } from "./migrate-quotes";
 import { addMessage, clinicAddress, markMessagesRead, redeemInvite, removeMember, saveMember, uniqueId, type NewMember, type ReceiptMovement, type RecipientId } from "./clinic-collaboration";
 import { getClinicProfile, getClinicRole } from "./clinic-profile";
 import { editStockMovementDate, registerStockMovement, saveStockItem, type StockItemInput, type StockMovementInput } from "./inventory";
-import { addCash, addGuide, addLabJob, addProcedure, changeLabStatus, editSettings, reconcileGuide, removeProcedure, settle, storeDocumentDraft, type ClinicSettings, type GuideDetails, type Payment } from "./operations";
+import { addCash, addGuide, addLabJob, changeLabStatus, editSettings, reconcileGuide, removeProcedure, saveFixedCost, saveProcedure, settle, storeDocumentDraft, type ClinicSettings, type GuideDetails, type Payment } from "./operations";
 
 const STORAGE_KEY = "odontobrain-demo-v1";
 const listeners = new Set<() => void>();
@@ -79,19 +80,6 @@ function getServerSnapshot() {
 
 export function resetDemoData() {
   return commitOperation(() => createDemoData(), true);
-}
-
-function updateClinic(patch: Partial<Pick<Clinic, "chairs" | "hoursPerMonth" | "fixedCosts">>) {
-  return commitOperation((data) => ({ ...data, clinic: { ...data.clinic, ...patch } }), true);
-}
-
-type ProcedureUpdate = Partial<Omit<Procedure, "id" | "name">>;
-
-function updateProcedure(id: string, patch: ProcedureUpdate) {
-  return commitOperation((data) => ({
-    ...data,
-    procedures: data.procedures.map((procedure) => procedure.id === id ? { ...procedure, ...patch } : procedure),
-  }), true);
 }
 
 function updateStatus(data: DemoData, id: string, status: AppointmentStatus, destination?: string): DemoData | string {
@@ -288,7 +276,20 @@ async function commitOperation(change: (data: DemoData) => DemoData | string, ac
 }
 
 const operations = {
-  createProcedure: (procedure: Omit<Procedure, "id">) => commitOperation((data) => addProcedure(data, procedure), true),
+  setPricingParameter: (key: PricingParameter, value: number) => commitOperation((data) => {
+    const floor = key === "totalHours" ? 0.01 : 0;
+    const max = key === "totalHours" ? 37200 : key === "idleRate" || key === "discountRate" ? 99.99 : 100;
+    if (!Number.isFinite(value) || value < floor || value > max) return "Valor fora do intervalo permitido.";
+    const { pricing } = data.clinic;
+    const next = Object.hasOwn(rateLabels, key) ? { ...pricing, rates: { ...pricing.rates, [key]: value } } : { ...pricing, [key]: value };
+    return { ...data, clinic: { ...data.clinic, pricing: next } };
+  }, true),
+  savePricingCost: (cost: Omit<FixedCost, "id">, id?: string) => commitOperation((data) => saveFixedCost(data, cost, id), true),
+  savePricingProcedure: (procedure: Omit<Procedure, "id">, id?: string) => commitOperation((data) => saveProcedure(data, procedure, id), true),
+  updatePricingProcedure: (id: string, patch: Partial<Pick<Procedure, "desiredPrice" | "dentistPay">>) => commitOperation((data) => {
+    const procedure = data.procedures.find((item) => item.id === id);
+    return procedure ? saveProcedure(data, { ...procedure, ...patch }, id) : "Procedimento não encontrado.";
+  }, true),
   deleteProcedure: (id: string) => commitOperation((data) => removeProcedure(data, id), true),
   createLabJob: (job: Omit<DemoData["labJobs"][number], "id">) => commitOperation((data) => addLabJob(data, job), "reception"),
   saveMaterial: (item: StockItemInput, id?: string, openingQuantity?: number) => commitOperation((data) =>
@@ -337,5 +338,5 @@ export function OdontoBrainProvider({ children }: { children: ReactNode }) {
 export function useOdontoBrain() {
   const data = useContext(OdontoBrainContext);
   if (data === undefined) throw new Error("OdontoBrainProvider ausente.");
-  return { data, resetDemoData, updateClinic, updateProcedure, updateAppointmentStatus, addAppointment, ...quoteCommands, ...operations };
+  return { data, resetDemoData, updateAppointmentStatus, addAppointment, ...quoteCommands, ...operations };
 }

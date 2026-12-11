@@ -3,6 +3,8 @@ import { newPanoramicPlan, type PanoramicPlan, type Specialty } from "@/lib/quot
 import type { DocumentDraft, Signatures } from "@/lib/signatures";
 import type { AssistantInvite, StaffMember, ClinicMessage, ReceiptMovement, ReceptionAlert } from "./clinic-collaboration";
 import type { InventoryItem, InventoryMovement } from "./inventory";
+import { defaultPricing, type FixedCost, type PricingProcedure, type PricingSettings } from "@/lib/calculations/pricing";
+import { demoFixedCosts, demoProcedures } from "./pricing-seed";
 import { clinicDetails, demoCashEntries, demoDentistCros, demoDentistRooms, demoPatientContacts, demoStockCosts, demoReceivableDetails } from "./operations-seed";
 
 export const appointmentStatuses = {
@@ -38,20 +40,11 @@ export type Clinic = {
   chairs: number;
   hoursPerMonth: number;
   monthlyGoal: number;
-  fixedCosts: { id: string; name: string; amount: number }[];
+  fixedCosts: FixedCost[];
+  pricing: PricingSettings;
 };
 
-export type Procedure = {
-  id: string;
-  name: string;
-  duration: number;
-  material: number;
-  laboratory: number;
-  taxes: number;
-  cardFee: number;
-  commission: number;
-  margin: number;
-};
+export type Procedure = PricingProcedure;
 
 export type QuoteStatus = "presentation" | "negotiation" | "approved" | "lost";
 
@@ -155,13 +148,8 @@ export function createDemoData(): DemoData {
       chairs: 2,
       hoursPerMonth: 160,
       monthlyGoal: 45000,
-      fixedCosts: [
-        { id: "rent", name: "Aluguel", amount: 4200 },
-        { id: "team", name: "Equipe", amount: 7100 },
-        { id: "draw", name: "Pró-labore", amount: 5000 },
-        { id: "software", name: "Softwares", amount: 570 },
-        { id: "accounting", name: "Contabilidade", amount: 730 },
-      ],
+      fixedCosts: demoFixedCosts,
+      pricing: defaultPricing,
     },
     dentists: [
       { id: "laura", name: "Dra. Laura Mendes", commission: 25 },
@@ -180,15 +168,7 @@ export function createDemoData(): DemoData {
       { id: "patricia", name: "Patrícia Souza" },
       { id: "ana", name: "Ana Ribeiro" },
     ].map((patient, index) => ({ ...patient, ...demoPatientContacts[index] })),
-    procedures: [
-      { id: "avaliacao", name: "Avaliação clínica", duration: 30, material: 14, laboratory: 0, taxes: 6, cardFee: 3.2, commission: 25, margin: 20 },
-      { id: "profilaxia", name: "Profilaxia", duration: 45, material: 32, laboratory: 0, taxes: 6, cardFee: 3.2, commission: 23, margin: 24 },
-      { id: "resina", name: "Restauração em resina", duration: 60, material: 74, laboratory: 0, taxes: 6, cardFee: 3.2, commission: 25, margin: 22 },
-      { id: "endodontia", name: "Endodontia", duration: 90, material: 180, laboratory: 0, taxes: 6, cardFee: 3.2, commission: 28, margin: 24 },
-      { id: "coroa", name: "Coroa em zircônia", duration: 120, material: 185, laboratory: 670, taxes: 6, cardFee: 3.2, commission: 25, margin: 25 },
-      { id: "implante", name: "Implante", duration: 120, material: 620, laboratory: 0, taxes: 6, cardFee: 3.2, commission: 28, margin: 25 },
-      { id: "clareamento", name: "Clareamento em consultório", duration: 60, material: 178, laboratory: 0, taxes: 6, cardFee: 3.2, commission: 23, margin: 24 },
-    ],
+    procedures: demoProcedures,
     appointments: [
       { id: "a1", patientId: "mariana", dentistId: "laura", procedureId: "avaliacao", date: today, time: "08:00", duration: 30, chair: 1, status: "completed" },
       { id: "a2", patientId: "ricardo", dentistId: "rafael", procedureId: "implante", date: today, time: "09:00", duration: 120, chair: 1, status: "inProgress" },

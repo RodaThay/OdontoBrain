@@ -1,224 +1,272 @@
 "use client";
 
-import { Calculator, Clock3, Plus, Trash2 } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { ChevronDown, Download, Pencil, Plus, Timer } from "lucide-react";
+import { useState } from "react";
+import { CostEditor, ProcedureEditor } from "@/components/pricing/PricingEditors";
 import { DemoLoading } from "@/components/ui/DemoLoading";
 import { NumberField } from "@/components/ui/NumberField";
-import { OperationDialog, OperationFeedback } from "@/components/ui/OperationsUi";
+import { OperationFeedback } from "@/components/ui/OperationsUi";
 import { calculateClinicalHour } from "@/lib/calculations/clinical-hour";
-import { calculateProcedurePrice } from "@/lib/calculations/pricing";
+import { calculatePricing, costCategories, dailyDentistValue, marginStatus, pricingSpecialties, rateLabels, type FixedCost, type PricingParameter, type PricingSettings } from "@/lib/calculations/pricing";
 import { money } from "@/lib/demo-format";
-import type { Procedure } from "@/store/demo-data";
+import { cn } from "@/lib/utils";
+import type { Clinic, Procedure } from "@/store/demo-data";
 import { useOdontoBrain } from "@/store/odontobrain-context";
 
-const pricingColumns = [
-  { key: "duration", label: "Duração", unit: "min" },
-  { key: "material", label: "Material", unit: "R$" },
-  { key: "laboratory", label: "Laboratório", unit: "R$" },
-  { key: "taxes", label: "Impostos", unit: "%" },
-  { key: "cardFee", label: "Taxa cartão", unit: "%" },
-  { key: "commission", label: "Comissão", unit: "%" },
-  { key: "margin", label: "Margem", unit: "%" },
-] as const satisfies { key: keyof Procedure; label: string; unit: string }[];
+const decimal = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+const percent = (value: number | null) => value === null ? "—" : `${decimal.format(value)}%`;
+const filters = ["Todas", ...pricingSpecialties] as const;
+const badgeColors = {
+  "Prejuízo": "bg-red-50 text-red-700",
+  "Margem Baixa": "bg-amber-50 text-amber-800",
+  "Saudável": "bg-emerald-50 text-emerald-800",
+  "Sem preço": "bg-slate-100 text-slate-700",
+};
+const metrics = [
+  ["fixed", "Custo fixo"], ["variable", "Custos variáveis"], ["tax", "Imposto"], ["dentist", "Dentista"],
+] as const;
+const capacityFields = [
+  { key: "totalHours", label: "Total de Horas de Atendimento por Mês", min: 0.01, max: 37200 },
+  { key: "idleRate", label: "Taxa de Ociosidade / Faltas (%)", min: 0, max: 99.99 },
+  { key: "evaluationRate", label: "Fator Avaliação (%)", min: 0, max: 100 },
+  { key: "discountRate", label: "Margem de Folga para Desconto Comercial (%)", min: 0, max: 99.99 },
+] as const;
 
-const currencyOrDash = (value: number | null) => value === null ? "—" : money(value);
+type Scenario = ReturnType<typeof calculatePricing>["current"];
 
-export default function PricingPage() {
-  const { data, updateClinic, updateProcedure, createProcedure, deleteProcedure } = useOdontoBrain();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-  const [busy, setBusy] = useState(false);
+function exportTable(procedures: Procedure[], settings: PricingSettings, costPerMinute: number) {
+  const csvNumber = (value: number | null) => value === null ? "" : value.toFixed(2).replace(".", ",");
+  const csvText = (value: string) => `"${(/^[\s]*[=+@-]|^[\t\r\n]/.test(value) ? "'" + value : value).replaceAll('"', '""')}"`;
+  const header = ["Especialidade", "Procedimento", "Duração (min)", ...["Atual", "Desejado", "Tabela"].flatMap((scenario) =>
+    ["Preço (R$)", ...metrics.map(([, label]) => `${label} (R$)`), "Lucro (R$)", "Margem (%)"].map((label) => `${scenario} · ${label}`)),
+  "Desconto máximo (R$)", "Situação atual"];
+  const rows = procedures.map((procedure) => {
+    const { current, desired, table, discount } = calculatePricing(procedure, costPerMinute, settings);
+    const values = [current, desired, table].flatMap((scenario) =>
+      [scenario.price, ...metrics.map(([key]) => scenario[key]), scenario.profit, scenario.margin].map(csvNumber));
+    return [csvText(procedure.specialty), csvText(procedure.name), procedure.duration, ...values, csvNumber(discount), csvText(marginStatus(current))];
+  });
+  const csv = [header.map(csvText), ...rows].map((row) => row.join(";")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "odontobrain-precificacao.csv";
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function Profit({ scenario }: { scenario: Scenario }) {
+  return <p className={cn("text-xs font-medium tabular-nums", scenario.profit < 0 ? "text-red-700" : "text-slate-700")}>Lucro {money(scenario.profit)} · {percent(scenario.margin)}</p>;
+}
+
+function ScenarioCosts({ scenario }: { scenario: Scenario }) {
+  return (
+    <details>
+      <summary className="cursor-pointer text-xs text-teal-800">Detalhar custos</summary>
+      <dl className="mt-1 grid gap-0.5 text-xs text-slate-600">
+        {metrics.map(([key, label]) => <div key={key} className="flex justify-between gap-2"><dt>{label}</dt><dd>{money(scenario[key])}</dd></div>)}
+      </dl>
+    </details>
+  );
+}
+
+function CostPanel({ clinic, onEdit, onParameter }: { clinic: Clinic; onEdit: (cost?: FixedCost) => void; onParameter: (key: PricingParameter, value: number) => void }) {
+  const { pricing, fixedCosts } = clinic;
+  const { usefulHours } = calculateClinicalHour(0, pricing.totalHours, pricing.idleRate, pricing.evaluationRate);
+  return (
+    <details className="surface-card group rounded-lg">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 font-semibold sm:px-5">
+        1. Custo Hora Clínica <ChevronDown size={18} strokeWidth={1.75} className="text-teal-800 transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="space-y-4 border-t border-card-border p-4 sm:p-5">
+        <div className="grid gap-5 xl:grid-cols-2">
+          <fieldset className="min-w-0">
+            <legend className="mb-3 text-sm font-semibold">Capacidade e desconto</legend>
+            <div className="grid gap-3 min-[440px]:grid-cols-2">
+              {capacityFields.map(({ key, label, min, max }) => <label key={key} className="form-label">{label}<NumberField label={label} value={pricing[key]} min={min} max={max} onChange={(value) => onParameter(key, value)} /></label>)}
+            </div>
+            <p className="mt-3 text-xs text-slate-600 tabular-nums">Horas Úteis = Horas Totais × (1 − ociosidade) = <strong>{decimal.format(usefulHours)} h</strong></p>
+          </fieldset>
+          <fieldset className="min-w-0">
+            <legend className="mb-3 text-sm font-semibold">Percentuais globais</legend>
+            <div className="grid gap-3 min-[440px]:grid-cols-2">
+              {(Object.keys(rateLabels) as (keyof typeof rateLabels)[]).map((key) => <label key={key} className="form-label">{rateLabels[key]}
+                <NumberField label={rateLabels[key]} value={pricing.rates[key]} max={100} onChange={(value) => onParameter(key, value)} />
+              </label>)}
+            </div>
+          </fieldset>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border pt-4">
+          <h2 className="text-sm font-semibold">Custos fixos mensais</h2>
+          <button type="button" className="button-secondary" onClick={() => onEdit()}><Plus size={17} strokeWidth={1.75} /> Adicionar custo fixo</button>
+        </div>
+        <div className="grid gap-3 xl:grid-cols-2">
+          {(Object.keys(costCategories) as FixedCost["category"][]).map((category) => {
+            const costs = fixedCosts.filter((cost) => cost.category === category);
+            return <section key={category} className="rounded-lg border border-card-border">
+              <div className="flex flex-wrap justify-between gap-2 border-b border-card-border bg-slate-50 px-3 py-2 text-sm font-semibold">
+                <h3>{costCategories[category]}</h3><span className="tabular-nums">{money(costs.reduce((total, cost) => total + cost.amount, 0))}</span>
+              </div>
+              {costs.length === 0 && <p className="px-3 py-2 text-sm text-slate-600">Nenhum custo nesta categoria.</p>}
+              <ul className="divide-y divide-card-border">
+                {costs.map((cost) => <li key={cost.id} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm">
+                  <span>{cost.name}</span>
+                  <button type="button" aria-label={`Editar ${cost.name}`} onClick={() => onEdit(cost)} className="inline-flex shrink-0 items-center gap-2 rounded-md px-2 py-1 tabular-nums hover:bg-teal-50">
+                    {money(cost.amount)} <Pencil size={14} strokeWidth={1.75} aria-hidden="true" className="text-teal-800" />
+                  </button>
+                </li>)}
+              </ul>
+            </section>;
+          })}
+        </div>
+      </div>
+    </details>
+  );
+}
+
+function DailyCalculator({ procedures, onApply }: { procedures: Procedure[]; onApply: (id: string, value: { kind: "daily"; value: number; hours: number; minutes: number }) => Promise<string | null> }) {
+  const [hours, setHours] = useState(8);
+  const [value, setValue] = useState(900);
+  const [minutes, setMinutes] = useState(60);
+  const [procedureId, setProcedureId] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  if (!data) return <DemoLoading title="Precificação & Hora" />;
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+  const procedure = procedures.find(({ id }) => id === procedureId);
 
-  const { clinic, procedures } = data;
-  const fixedTotal = clinic.fixedCosts.reduce((total, cost) => total + cost.amount, 0);
-  const { capacity, costPerHour, costPerMinute } = calculateClinicalHour(fixedTotal, clinic.hoursPerMonth, clinic.chairs);
-  const hasInvalidPrices = procedures.some((procedure) => procedure.taxes + procedure.cardFee + procedure.commission + procedure.margin >= 100);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    setBusy(true);
-    const result = await createProcedure({
-      name: String(fields.get("name")),
-      duration: Number(fields.get("duration")),
-      material: Number(fields.get("material")),
-      laboratory: Number(fields.get("laboratory")),
-      taxes: Number(fields.get("taxes")),
-      cardFee: Number(fields.get("cardFee")),
-      commission: Number(fields.get("commission")),
-      margin: Number(fields.get("margin")),
-    });
-    setBusy(false);
-    setFormError(result);
-    if (!result) dialog.current?.close();
-  }
-
-  async function remove(procedure: Procedure) {
-    if (!window.confirm(`Excluir “${procedure.name}” da precificação?`)) return;
-    setBusy(true);
-    setError(await deleteProcedure(procedure.id));
-    setBusy(false);
+  async function apply() {
+    if (!procedure) return;
+    setSaving(true);
+    const result = await onApply(procedure.id, { kind: "daily", value, hours, minutes });
+    setSaving(false);
+    setError(result);
+    setNotice(result ? "" : `Repasse por diária aplicado a ${procedure.name}.`);
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1>Precificação &amp; Hora</h1>
-        <p className="mt-1.5 text-sm text-slate-600">Calcule o custo de atendimento e simule preços por procedimento.</p>
-      </div>
-
-      <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-        <section className="surface-card rounded-lg p-4 sm:p-5">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <Clock3 size={19} strokeWidth={1.75} aria-hidden="true" className="text-teal-700" /> Hora Clínica
-          </h2>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <label className="form-label">
-              Horas por mês, por cadeira
-              <NumberField label="Horas por mês, por cadeira" value={clinic.hoursPerMonth} max={744} onChange={(hoursPerMonth) => updateClinic({ hoursPerMonth })} />
-            </label>
-            <label className="form-label">
-              Cadeiras
-              <NumberField label="Cadeiras" value={clinic.chairs} integer min={1} max={50} onChange={(chairs) => updateClinic({ chairs })} />
-            </label>
-          </div>
-          <h3 className="mt-4 border-t border-card-border pt-3 text-sm font-semibold">Custos fixos mensais</h3>
-          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {clinic.fixedCosts.map((cost) => (
-              <label key={cost.id} className="form-label text-xs">
-                {cost.name}
-                <span className="relative">
-                  <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-xs text-slate-500">R$</span>
-                  <NumberField
-                    label={cost.name}
-                    value={cost.amount}
-                    className="pl-8"
-                    onChange={(amount) => updateClinic({
-                      fixedCosts: clinic.fixedCosts.map((item) => item.id === cost.id ? { ...item, amount } : item),
-                    })}
-                  />
-                </span>
-              </label>
-            ))}
-          </div>
-        </section>
-
-        <section aria-live="polite" className="surface-card flex flex-col rounded-lg p-4 sm:p-5">
-          <h2 className="text-base font-semibold">Custo de atendimento</h2>
-          <dl className="mt-4 grow space-y-4 tabular-nums">
-            <div className="flex flex-wrap justify-between gap-1.5 rounded-lg border border-teal-100 bg-teal-50 px-3 py-2.5">
-              <dt className="text-sm font-medium text-teal-900">Custo por hora</dt>
-              <dd className="text-xl leading-tight font-semibold tracking-tight text-teal-900">{currencyOrDash(costPerHour)}</dd>
-            </div>
-            <div className="flex flex-wrap justify-between gap-1.5 px-3">
-              <dt className="text-sm text-slate-600">Custo por minuto</dt>
-              <dd className="text-sm font-semibold">{currencyOrDash(costPerMinute)}</dd>
-            </div>
-            <div className="flex flex-wrap justify-between gap-1.5 border-t border-card-border px-3 pt-3">
-              <dt className="text-sm text-slate-600">Custo fixo mensal</dt>
-              <dd className="text-sm font-semibold">{money(fixedTotal)}</dd>
-            </div>
-            <div className="flex flex-wrap justify-between gap-1.5 px-3">
-              <dt className="text-sm text-slate-600">Capacidade mensal</dt>
-              <dd className="text-sm font-semibold">{new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(capacity)} h</dd>
-            </div>
-          </dl>
-          <p className="mt-5 text-xs leading-relaxed text-slate-600">
-            {costPerHour === null ? "Informe as horas mensais para calcular o custo clínico." : "O custo fixo é dividido pelo total de horas disponíveis nas cadeiras."}
-          </p>
-        </section>
-      </div>
-
-      <section className="surface-card min-w-0 overflow-hidden rounded-lg" aria-labelledby="pricing-heading">
-        <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:px-5">
-          <div>
-            <h2 id="pricing-heading" className="flex items-center gap-2 text-base font-semibold">
-              <Calculator size={19} strokeWidth={1.75} aria-hidden="true" className="text-teal-700" /> Markup Reverso
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">Impostos, cartão, comissão e margem incidem sobre o preço de venda.</p>
-          </div>
-          <button type="button" className="button-secondary" onClick={() => {
-            formRef.current?.reset();
-            setFormError(null);
-            dialog.current?.showModal();
-          }}><Plus size={17} strokeWidth={1.75} /> Adicionar procedimento</button>
+    <details className="surface-card group rounded-lg">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 font-semibold sm:px-5">
+        <span className="flex items-center gap-2"><Timer size={18} strokeWidth={1.75} className="text-teal-800" aria-hidden="true" /> 2. Calculadora de Valor por Diária</span>
+        <ChevronDown size={18} strokeWidth={1.75} className="shrink-0 text-teal-800 transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="space-y-4 border-t border-card-border p-4 sm:p-5">
+        <div className="grid gap-3 md:grid-cols-3">
+          <label className="form-label">Período da Diária (horas)<NumberField label="Período da Diária (horas)" min={0.01} max={24} value={hours} onChange={setHours} /></label>
+          <label className="form-label">Valor da Diária (R$)<NumberField label="Valor da Diária (R$)" value={value} onChange={setValue} /></label>
+          <label className="form-label">Minutos do Procedimento<NumberField label="Minutos do Procedimento" integer min={1} max={480} value={minutes} onChange={setMinutes} /></label>
         </div>
-        <OperationFeedback error={error} />
-        {hasInvalidPrices && (
-          <p role="status" className="border-t border-red-100 bg-red-50 px-4 py-2.5 text-sm text-red-700 sm:px-5">
-            Reduza as taxas ou a margem nas linhas destacadas. A soma precisa ficar abaixo de 100% para sugerir um preço.
-          </p>
-        )}
-        <div className="relative overflow-x-auto">
-          <table className="pricing-table data-table min-w-[61rem] border-t border-card-border">
-            <thead>
-              <tr>
-                <th scope="col">Procedimento</th>
-                {pricingColumns.map(({ key, label, unit }) => (
-                  <th key={key} scope="col"><span className="block whitespace-nowrap">{label}</span><span className="font-normal">{unit}</span></th>
-                ))}
-                <th scope="col" className="text-right">Preço Mínimo de Empate</th>
-                <th scope="col" className="text-right">Preço Sugerido</th>
-                <th scope="col" className="text-right">Lucro Líquido</th>
-                <th scope="col" aria-label="Ações" />
-              </tr>
-            </thead>
-            <tbody>
-              {!procedures.length && <tr><td colSpan={12} className="text-slate-600">Nenhum procedimento cadastrado.</td></tr>}
-              {procedures.map((procedure) => {
-                const { minimum, suggested, profit } = calculateProcedurePrice(procedure, costPerMinute);
-                const invalidRates = procedure.taxes + procedure.cardFee + procedure.commission + procedure.margin >= 100;
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div><p className="text-sm font-semibold tabular-nums">Valor Pago ao Dentista <output className="ml-2 text-teal-800">{money(dailyDentistValue(value, hours, minutes))}</output></p>
+            <p className="mt-1 text-xs text-slate-600">(Valor da diária ÷ Horas da diária ÷ 60) × Minutos</p></div>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="form-label min-w-0">Aplicar ao procedimento<select className="field max-w-full sm:max-w-64" value={procedure?.id ?? ""} onChange={(event) => {
+              const selected = procedures.find(({ id }) => id === event.target.value);
+              setProcedureId(event.target.value);
+              if (selected) setMinutes(selected.duration);
+              setNotice("");
+            }}>
+              <option value="">Selecione um procedimento</option>
+              {procedures.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </select></label>
+            <button type="button" className="button-primary disabled:opacity-50" disabled={!procedure || saving} onClick={() => void apply()}>Aplicar diária</button>
+          </div>
+        </div>
+        <OperationFeedback error={error} notice={notice} />
+      </div>
+    </details>
+  );
+}
 
-                return (
-                  <tr key={procedure.id} className={invalidRates ? "bg-red-50/70" : undefined}>
-                    <th scope="row" className="text-sm font-medium text-slate-900">{procedure.name}</th>
-                    {pricingColumns.map(({ key, label, unit }) => (
-                      <td key={key}>
-                        <NumberField
-                          label={`${label} (${unit}) · ${procedure.name}`}
-                          value={procedure[key]}
-                          integer={key === "duration"}
-                          min={key === "duration" ? 1 : 0}
-                          max={unit === "%" ? 100 : key === "duration" ? 480 : 999999}
-                          onChange={(value) => updateProcedure(procedure.id, { [key]: value })}
-                          className="w-full min-w-12 px-1.5 text-right text-xs"
-                        />
-                      </td>
-                    ))}
-                    <td className="text-right text-xs whitespace-nowrap tabular-nums">{currencyOrDash(minimum)}</td>
-                    <td className="text-right text-xs font-semibold whitespace-nowrap text-teal-800 tabular-nums">{currencyOrDash(suggested)}</td>
-                    <td className="text-right text-xs font-medium whitespace-nowrap tabular-nums">{currencyOrDash(profit)}</td>
-                    <td><button type="button" aria-label={`Remover ${procedure.name}`} disabled={busy} className="rounded-lg p-2 text-slate-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
-                      onClick={() => void remove(procedure)}><Trash2 size={17} strokeWidth={1.75} /></button></td>
-                  </tr>
-                );
+export default function PricingPage() {
+  const { data, setPricingParameter, savePricingCost, savePricingProcedure, updatePricingProcedure, deleteProcedure } = useOdontoBrain();
+  const [filter, setFilter] = useState<(typeof filters)[number]>("Todas");
+  const [costEditor, setCostEditor] = useState<FixedCost | "new" | null>(null);
+  const [procedureEditor, setProcedureEditor] = useState<Procedure | "new" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!data) return <DemoLoading title="Precificação & Hora" />;
+  const { clinic, procedures } = data;
+  const { pricing } = clinic;
+  const fixedTotal = clinic.fixedCosts.reduce((sum, cost) => sum + cost.amount, 0);
+  const { baseHour, realHour, costPerMinute } = calculateClinicalHour(fixedTotal, pricing.totalHours, pricing.idleRate, pricing.evaluationRate);
+  const visible = procedures.filter(({ specialty }) => filter === "Todas" || specialty === filter);
+  const indicators = [
+    ["Total Custos Fixos", fixedTotal, "Soma dos custos fixos mensais"],
+    ["Custo Hora Base", baseHour, "Custos fixos ÷ Horas úteis"],
+    ["Custo Hora Real (+ Fator Avaliação)", realHour, "Custo hora base × (1 + Fator avaliação)"],
+    ["Custo por Minuto", costPerMinute, "Custo hora real ÷ 60"],
+  ] as const;
+
+  return (
+    <div className="min-w-0 space-y-5">
+      <h1>Precificação &amp; Hora</h1>
+      <section aria-label="Indicadores de custo clínico" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {indicators.map(([label, value, formula]) => <div key={label} className="surface-card flex flex-col rounded-lg p-4">
+          <h2 className="text-sm font-medium text-slate-600">{label}</h2>
+          <p className="mt-auto pt-2 text-2xl font-semibold tracking-tight tabular-nums">{money(value)}</p>
+          <p className="mt-1 text-xs text-slate-600">{formula}</p>
+        </div>)}
+      </section>
+      <OperationFeedback error={error} />
+      <CostPanel clinic={clinic} onEdit={(cost) => setCostEditor(cost ?? "new")} onParameter={async (key, value) => setError(await setPricingParameter(key, value))} />
+      <DailyCalculator procedures={procedures} onApply={(id, dentistPay) => updatePricingProcedure(id, { dentistPay })} />
+      <section className="surface-card min-w-0 rounded-lg" aria-labelledby="pricing-table-heading">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
+          <h2 id="pricing-table-heading" className="text-base font-semibold">3. Precificação por Especialidade</h2>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="button-secondary disabled:opacity-50" disabled={!procedures.length} onClick={() => exportTable(procedures, pricing, costPerMinute)}><Download size={17} strokeWidth={1.75} /> Exportar Tabela (CSV/Excel)</button>
+            <button type="button" className="button-primary" onClick={() => setProcedureEditor("new")}><Plus size={17} strokeWidth={1.75} /> Novo Procedimento</button>
+          </div>
+        </div>
+        <div role="group" aria-label="Especialidades" className="flex flex-wrap gap-1.5 border-y border-card-border px-4 py-3 sm:px-5">
+          {filters.map((specialty) => <button key={specialty} type="button" aria-pressed={filter === specialty} onClick={() => setFilter(specialty)}
+            className={cn("rounded-full border px-2.5 py-1 text-xs font-medium", filter === specialty ? "border-teal-300 bg-teal-50 text-teal-950" : "border-card-border text-slate-600 hover:bg-slate-50")}>{specialty}</button>)}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="data-table min-w-[67rem] tabular-nums">
+            <thead><tr>
+              <th scope="col">Procedimento</th>
+              <th scope="col">Custos no preço atual</th>
+              <th scope="col">Situação Atual</th>
+              <th scope="col">Situação Desejada</th>
+              <th scope="col">Preço de Tabela (Sistema)</th>
+              <th scope="col" aria-label="Ações" />
+            </tr></thead>
+            <tbody>
+              {visible.length === 0 && <tr><td colSpan={6} className="text-slate-600">Nenhum procedimento nesta especialidade.</td></tr>}
+              {visible.map((procedure) => {
+                const values = calculatePricing(procedure, costPerMinute, pricing);
+                const badge = marginStatus(values.current);
+                return <tr key={procedure.id} className="align-top">
+                  <th scope="row" className="w-[19%]"><span className="block text-sm font-semibold">{procedure.name}</span><span className="mt-1 block text-xs font-normal text-slate-600">{procedure.specialty} · {procedure.duration} min</span></th>
+                  <td className="w-[20%]"><dl className="grid gap-1 text-xs text-slate-700">
+                    {metrics.map(([key, label]) => <div key={key} className="flex justify-between gap-2"><dt>{label}</dt><dd className="whitespace-nowrap">{money(values.current[key])}</dd></div>)}
+                  </dl></td>
+                  <td className="space-y-1.5 whitespace-nowrap"><p className="font-semibold">{money(values.current.price)}</p><Profit scenario={values.current} />
+                    <span className={cn("inline-block rounded-full px-2 py-0.5 text-xs font-medium", badgeColors[badge])}>{badge}</span>
+                  </td>
+                  <td className="space-y-1.5 whitespace-nowrap">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-600"><span>R$</span><NumberField label={`Preço desejado de ${procedure.name}`} value={procedure.desiredPrice} className="w-24 text-right"
+                      onChange={async (desiredPrice) => setError(await updatePricingProcedure(procedure.id, { desiredPrice }))} /></div>
+                    <Profit scenario={values.desired} /><ScenarioCosts scenario={values.desired} />
+                  </td>
+                  <td className="space-y-1.5 whitespace-nowrap">
+                    <p className="font-semibold text-teal-800">{money(values.table.price)}</p>
+                    <p className="text-xs font-medium text-teal-800">Desconto de até {money(values.discount)} ({percent(pricing.discountRate)})</p>
+                    <Profit scenario={values.table} /><ScenarioCosts scenario={values.table} />
+                  </td>
+                  <td><button type="button" aria-label={`Editar ${procedure.name}`} className="rounded-lg p-2 text-teal-800 hover:bg-teal-50" onClick={() => setProcedureEditor(procedure)}><Pencil size={17} strokeWidth={1.75} aria-hidden="true" /></button></td>
+                </tr>;
               })}
             </tbody>
           </table>
         </div>
       </section>
-      <OperationDialog ref={dialog} title="Adicionar procedimento" headingId="add-pricing-procedure" onClose={() => dialog.current?.close()}>
-        <form ref={formRef} className="grid gap-4 p-5" onSubmit={submit}>
-          <label className="form-label">Nome do procedimento<input name="name" required maxLength={100} className="field" /></label>
-          <div className="grid grid-cols-2 gap-3">
-            {pricingColumns.map(({ key, label, unit }) => (
-              <label key={key} className="form-label">{label} ({unit})
-                <input type="number" name={key} required min={key === "duration" ? 1 : 0}
-                  max={unit === "%" ? 100 : key === "duration" ? 480 : 999999}
-                  step={key === "duration" ? 1 : 0.01} defaultValue={key === "duration" ? 30 : 0} className="field" />
-              </label>
-            ))}
-          </div>
-          <OperationFeedback error={formError} />
-          <div className="flex justify-end gap-2">
-            <button type="button" className="button-secondary" onClick={() => dialog.current?.close()}>Cancelar</button>
-            <button type="submit" disabled={busy} className="button-primary disabled:opacity-50">Salvar procedimento</button>
-          </div>
-        </form>
-      </OperationDialog>
+      {costEditor && <CostEditor cost={costEditor === "new" ? undefined : costEditor} onClose={() => setCostEditor(null)}
+        onSave={(cost) => savePricingCost(cost, costEditor === "new" ? undefined : costEditor.id)} />}
+      {procedureEditor && <ProcedureEditor procedure={procedureEditor === "new" ? undefined : procedureEditor} defaultSpecialty={filter === "Todas" ? undefined : filter}
+        settings={pricing} onClose={() => setProcedureEditor(null)}
+        onSave={(procedure) => savePricingProcedure(procedure, procedureEditor === "new" ? undefined : procedureEditor.id)}
+        onRemove={() => procedureEditor === "new" ? Promise.resolve(null) : deleteProcedure(procedureEditor.id)} />}
     </div>
   );
 }

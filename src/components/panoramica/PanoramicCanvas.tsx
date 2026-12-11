@@ -1,6 +1,6 @@
 "use client";
 
-import { Eraser, Hand, ImagePlus, Pencil, ScanLine, Undo2, X } from "lucide-react";
+import { Eraser, Hand, ImagePlus, Minus, Move, Pencil, Plus, RotateCcw, ScanLine, Undo2, X } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { clinicalColors, newPanoramicPlan, pieceLabel, piecePhoto, type CatalogPiece, type ClinicalColor, type ClinicalStroke, type DentalPiece, type PanoramicPlan, type PanoramicSource, type Point } from "@/lib/quotes";
 import { cn } from "@/lib/utils";
@@ -8,27 +8,20 @@ import { compressRadiograph } from "./compress-radiograph";
 import { DentalPiecePalette } from "./DentalPiecePalette";
 import { DentalSymbol } from "./DentalSymbol";
 import { PanoramicModel } from "./PanoramicModel";
+import { HEIGHT, MAX_ZOOM, MIN_ZOOM, WIDTH, usePanoramicViewport } from "./usePanoramicViewport";
 
-type Tool = "brush" | "select" | "eraser";
+type Tool = "brush" | "select" | "eraser" | "pan";
 type PieceGesture = { kind: "piece"; pointerId: number; piece: DentalPiece; origin: Point; initial: DentalPiece; action: "move" | "resize" | "rotate" };
 type Gesture =
   | { kind: "stroke"; pointerId: number; stroke: ClinicalStroke }
+  | { kind: "erase"; pointerId: number; target: "stroke" | "piece"; id: string }
   | PieceGesture;
 
 const colors = Object.keys(clinicalColors) as ClinicalColor[];
-const WIDTH = 1200;
-const HEIGHT = 480;
 const startingPositions = [240, 350, 135].flatMap((y) => [520, 680, 360, 840, 200, 1000].map((x) => ({ x, y })));
 
 function clamp(value: number, maximum: number) {
   return Math.min(maximum, Math.max(0, value));
-}
-
-function canvasPoint(event: PointerEvent, svg: SVGSVGElement): Point | null {
-  const matrix = svg.getScreenCTM();
-  if (!matrix) return null;
-  const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-  return { x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 };
 }
 
 function drawingPath(points: Point[]): string {
@@ -39,6 +32,8 @@ function drawingPath(points: Point[]): string {
 export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onChange?: (value: PanoramicPlan) => void }) {
   const svg = useRef<SVGSVGElement>(null);
   const gesture = useRef<Gesture | null>(null);
+  const viewport = usePanoramicViewport(svg, !!value.source, gesture);
+  const { view } = viewport;
   const [tool, setTool] = useState<Tool>("brush");
   const [color, setColor] = useState<ClinicalColor>("nerve");
   const [width, setWidth] = useState(6);
@@ -59,6 +54,7 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
   }
 
   function replace(source: PanoramicSource) {
+    viewport.reset();
     setSelectedId(null);
     setTool("brush");
     setHistory([]);
@@ -79,8 +75,12 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
   }
 
   function addPiece(choice: CatalogPiece) {
-    const position = startingPositions.find(({ x, y }) => value.pieces.every((item) => Math.hypot(x - item.x, y - item.y) > 62 * (item.scale + 0.7)))
-      ?? startingPositions[value.pieces.length % startingPositions.length];
+    const center = { x: (WIDTH / 2 - view.x) / view.scale, y: (HEIGHT / 2 - view.y) / view.scale };
+    const candidates = view.scale > 1 ? [center, ...startingPositions.filter(({ x, y }) =>
+      Math.abs(x - center.x) < WIDTH * 0.35 / view.scale && Math.abs(y - center.y) < HEIGHT * 0.32 / view.scale,
+    )] : startingPositions;
+    const position = candidates.find(({ x, y }) => value.pieces.every((item) => Math.hypot(x - item.x, y - item.y) > 62 * (item.scale + 0.7)))
+      ?? candidates[value.pieces.length % candidates.length];
     const piece: DentalPiece = { id: crypto.getRandomValues(new Uint32Array(2)).join("-"), ...choice, ...position, scale: 1.35, rotation: 0 };
     setTool("select");
     setSelectedId(piece.id);
@@ -119,9 +119,10 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
       return;
     }
     if (tool !== "brush") return;
-    const position = canvasPoint(event, event.currentTarget);
+    const position = viewport.canvasPoint(event, event.currentTarget);
     if (!position) return;
-    const stroke = { id: crypto.getRandomValues(new Uint32Array(2)).join("-"), color, width, points: [{ x: clamp(position.x, WIDTH), y: clamp(position.y, HEIGHT) }] };
+    if (position.x < 0 || position.x > WIDTH || position.y < 0 || position.y > HEIGHT) return;
+    const stroke = { id: crypto.getRandomValues(new Uint32Array(2)).join("-"), color, width, points: [position] };
     gesture.current = { kind: "stroke", pointerId: event.pointerId, stroke };
     event.currentTarget.setPointerCapture(event.pointerId);
     setDraftStroke(stroke);
@@ -130,7 +131,7 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
   function startDrag(event: PointerEvent<SVGElement>, piece: DentalPiece, action: PieceGesture["action"] = "move") {
     const target = svg.current;
     if (!ready || !target || !event.isPrimary || event.button !== 0 || gesture.current) return;
-    const position = canvasPoint(event, target);
+    const position = viewport.canvasPoint(event, target);
     if (!position) return;
     event.stopPropagation();
     focusPiece(piece.id);
@@ -142,9 +143,10 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
   }
 
   function move(event: PointerEvent<SVGSVGElement>) {
+    if (viewport.move(event)) return;
     const current = gesture.current;
-    if (!current || event.pointerId !== current.pointerId) return;
-    const position = canvasPoint(event, event.currentTarget);
+    if (!current || event.pointerId !== current.pointerId || current.kind === "erase") return;
+    const position = viewport.canvasPoint(event, event.currentTarget);
     if (!position) return;
 
     if (current.kind === "piece") {
@@ -172,18 +174,35 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
     setDraftStroke(current.stroke);
   }
 
-  function finish(event: PointerEvent<SVGSVGElement>, canceled = false) {
-    const current = gesture.current;
-    if (!current || current.pointerId !== event.pointerId) return;
+  function cancelEdit() {
     gesture.current = null;
     setDraftStroke(null);
     setDraftPiece(null);
     setRotating(false);
+  }
+
+  function startErase(event: PointerEvent<SVGElement>, target: "stroke" | "piece", id: string) {
+    if (!ready || !event.isPrimary || event.button !== 0 || gesture.current) return;
+    event.stopPropagation();
+    svg.current?.setPointerCapture(event.pointerId);
+    gesture.current = { kind: "erase", pointerId: event.pointerId, target, id };
+  }
+
+  function finish(event: PointerEvent<SVGSVGElement>, canceled = false) {
+    viewport.end(event);
+    const current = gesture.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    cancelEdit();
     if (canceled) return;
     if (current.kind === "piece") {
       if (current.piece !== current.initial) changePiece(current.piece);
+    } else if (current.kind === "stroke") {
+      commitStrokes([...value.strokes, current.stroke]);
+    } else if (current.target === "piece") {
+      removePiece(current.id);
+    } else {
+      commitStrokes(value.strokes.filter(({ id }) => id !== current.id));
     }
-    else commitStrokes([...value.strokes, current.stroke]);
   }
 
   function pieceKey(event: KeyboardEvent<SVGGElement>, piece: DentalPiece) {
@@ -265,69 +284,90 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
         </div>
       </div>}
 
+      {value.source && (
+        <div role="group" aria-label="Visualização da radiografia" className="flex flex-wrap items-center gap-2 border-y border-card-border px-4 py-2 sm:px-5 print:hidden">
+          <button type="button" aria-label="Afastar radiografia" title="Afastar radiografia" className="panoramic-tool" disabled={view.scale <= MIN_ZOOM} onClick={() => viewport.step(0.8)}>
+            <Minus size={16} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <output aria-label="Zoom atual" className="min-w-11 text-center text-xs font-semibold tabular-nums">{Math.round(view.scale * 100)}%</output>
+          <button type="button" aria-label="Aproximar radiografia" title="Aproximar radiografia" className="panoramic-tool" disabled={view.scale >= MAX_ZOOM} onClick={() => viewport.step(1.25)}>
+            <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Resetar zoom para 100%" title="Resetar zoom para 100%" className="panoramic-tool" disabled={view.scale === 1} onClick={viewport.reset}>
+            <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <button type="button" aria-pressed={tool === "pan"} title="Arraste a radiografia ampliada" className="panoramic-tool"
+            onClick={() => setTool(tool === "pan" ? (onChange ? "select" : "brush") : "pan")}>
+            <Move size={16} strokeWidth={1.75} aria-hidden="true" /> Mover imagem
+          </button>
+        </div>
+      )}
+
       <figure className="quote-radiograph bg-[#111418]">
         {value.source ? (
           <svg ref={svg} width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
             aria-label="Áreas e peças da radiografia panorâmica"
-            className={cn("block h-auto w-full select-none", onChange && "touch-none", onChange && tool === "brush" && "cursor-crosshair", onChange && tool === "eraser" && "cursor-cell")}
+            className={cn("block h-auto w-full touch-none overflow-hidden select-none", onChange && tool === "brush" && "cursor-crosshair", onChange && tool === "eraser" && "cursor-cell", tool === "pan" && view.scale > 1 && "cursor-grab active:cursor-grabbing")}
+            onPointerDownCapture={(event) => viewport.start(event, tool === "pan", cancelEdit)}
             onPointerDown={startBrush} onPointerMove={move} onPointerUp={(event) => finish(event)}
             onPointerCancel={(event) => finish(event, true)} onLostPointerCapture={(event) => finish(event, true)}>
             <rect width={WIDTH} height={HEIGHT} fill="#111418" />
-            {value.source.kind === "model" ? <PanoramicModel /> : <image href={value.source.dataUrl} width={WIDTH} height={HEIGHT} aria-label="Radiografia enviada" />}
-            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-              {value.strokes.map((stroke) => (
-                <g key={stroke.id}>
-                  <path d={drawingPath(stroke.points)} stroke={clinicalColors[stroke.color].color} strokeWidth={stroke.width} pointerEvents="none" />
-                  {tool === "eraser" && (
-                    <path d={drawingPath(stroke.points)} stroke="transparent" strokeWidth={Math.max(stroke.width + 14, 24)} pointerEvents="stroke"
-                      onPointerDown={(event) => { event.stopPropagation(); commitStrokes(value.strokes.filter(({ id }) => id !== stroke.id)); }} />
-                  )}
-                </g>
-              ))}
-              {draftStroke && <path d={drawingPath(draftStroke.points)} stroke={clinicalColors[draftStroke.color].color} strokeWidth={draftStroke.width} pointerEvents="none" />}
-            </g>
-            {value.pieces.map((item) => {
-              const piece = draftPiece?.id === item.id ? draftPiece : item;
-              return (
-                <g key={piece.id} data-piece-id={piece.id} role={onChange ? "button" : undefined} tabIndex={onChange ? 0 : undefined} aria-label={pieceLabel(piece)} aria-pressed={onChange ? selectedId === piece.id : undefined}
-                  className={onChange && tool !== "eraser" ? "cursor-grab active:cursor-grabbing" : undefined}
-                  transform={`translate(${piece.x} ${piece.y}) rotate(${piece.rotation}) scale(${piece.scale})`}
-                  onPointerDown={onChange ? (event) => {
-                    if (tool === "eraser") {
-                      event.stopPropagation();
-                      removePiece(piece.id);
-                    } else {
-                      startDrag(event, piece);
-                    }
-                  } : undefined} onKeyDown={onChange ? (event) => pieceKey(event, piece) : undefined}>
-                  <rect x="-48" y="-43" width="96" height="86" rx="6" fill="transparent" />
-                  <DentalSymbol kind={piece.kind} photo={piecePhoto(piece, value.piecePhotos)} />
-                </g>
-              );
-            })}
-            {selection && (
-              <g className="print:hidden" transform={`translate(${selection.x} ${selection.y}) rotate(${selection.rotation}) scale(${selection.scale})`}>
-                <rect x="-48" y="-43" width="96" height="86" rx="4" fill="none" stroke="#5eead4" strokeWidth="1.5" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" pointerEvents="none" />
-                <path d="M0-43V-70" fill="none" stroke="#5eead4" strokeWidth="1.5" vectorEffect="non-scaling-stroke" pointerEvents="none" />
-                <g aria-label="Alça de rotação" className="cursor-grab active:cursor-grabbing" onPointerDown={(event) => startDrag(event, selection, "rotate")}>
-                  <circle cx="0" cy="-70" r={Math.max(11, 23 / selection.scale)} fill="transparent" />
-                  <circle cx="0" cy="-70" r="6" fill="#091518" stroke="#5eead4" strokeWidth="1.7" vectorEffect="non-scaling-stroke" />
-                </g>
-                {[[-48, -43], [48, -43], [-48, 43], [48, 43]].map(([x, y], index) => (
-                  <g key={index} aria-label={`Alça de redimensionamento ${index + 1}`} className={index === 0 || index === 3 ? "cursor-nwse-resize" : "cursor-nesw-resize"}
-                    onPointerDown={(event) => startDrag(event, selection, "resize")}>
-                    <circle cx={x} cy={y} r={Math.max(10, 20 / selection.scale)} fill="transparent" />
-                    <rect x={x - 4} y={y - 4} width="8" height="8" rx="1.3" fill="#f0fdfa" stroke="#0D9488" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
+            <g className="quote-radiograph-plane" transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
+              {value.source.kind === "model" ? <PanoramicModel /> : <image href={value.source.dataUrl} width={WIDTH} height={HEIGHT} aria-label="Radiografia enviada" />}
+              <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+                {value.strokes.map((stroke) => (
+                  <g key={stroke.id}>
+                    <path d={drawingPath(stroke.points)} stroke={clinicalColors[stroke.color].color} strokeWidth={stroke.width} pointerEvents="none" />
+                    {tool === "eraser" && (
+                      <path d={drawingPath(stroke.points)} stroke="transparent" strokeWidth={Math.max(stroke.width + 14, 24)} pointerEvents="stroke"
+                        onPointerDown={(event) => startErase(event, "stroke", stroke.id)} />
+                    )}
                   </g>
                 ))}
+                {draftStroke && <path d={drawingPath(draftStroke.points)} stroke={clinicalColors[draftStroke.color].color} strokeWidth={draftStroke.width} pointerEvents="none" />}
               </g>
-            )}
-            {selection && rotating && (
-              <g className="print:hidden" pointerEvents="none" transform={`translate(${Math.min(WIDTH - 58, selection.x + 56 * selection.scale)} ${Math.max(0, selection.y - 66 * selection.scale)})`}>
-                <rect width="55" height="25" rx="5" fill="#091518" stroke="#5eead4" />
-                <text x="27.5" y="17" textAnchor="middle" fontSize="14" fill="#f0fdfa" className="tabular-nums">{selection.rotation}°</text>
-              </g>
-            )}
+              {value.pieces.map((item) => {
+                const piece = draftPiece?.id === item.id ? draftPiece : item;
+                return (
+                  <g key={piece.id} data-piece-id={piece.id} role={onChange ? "button" : undefined} tabIndex={onChange ? 0 : undefined} aria-label={pieceLabel(piece)} aria-pressed={onChange ? selectedId === piece.id : undefined}
+                    className={onChange && tool !== "eraser" && tool !== "pan" ? "cursor-grab active:cursor-grabbing" : undefined}
+                    transform={`translate(${piece.x} ${piece.y}) rotate(${piece.rotation}) scale(${piece.scale})`}
+                    onPointerDown={onChange ? (event) => {
+                      if (tool === "eraser") {
+                        startErase(event, "piece", piece.id);
+                      } else {
+                        startDrag(event, piece);
+                      }
+                    } : undefined} onKeyDown={onChange ? (event) => pieceKey(event, piece) : undefined}>
+                    <rect x="-48" y="-43" width="96" height="86" rx="6" fill="transparent" />
+                    <DentalSymbol kind={piece.kind} photo={piecePhoto(piece, value.piecePhotos)} />
+                  </g>
+                );
+              })}
+              {selection && tool !== "pan" && (
+                <g className="print:hidden" transform={`translate(${selection.x} ${selection.y}) rotate(${selection.rotation}) scale(${selection.scale})`}>
+                  <rect x="-48" y="-43" width="96" height="86" rx="4" fill="none" stroke="#5eead4" strokeWidth="1.5" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+                  <path d="M0-43V-70" fill="none" stroke="#5eead4" strokeWidth="1.5" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+                  <g aria-label="Alça de rotação" className="cursor-grab active:cursor-grabbing" onPointerDown={(event) => startDrag(event, selection, "rotate")}>
+                    <circle cx="0" cy="-70" r={Math.max(11, 23 / selection.scale)} fill="transparent" />
+                    <circle cx="0" cy="-70" r="6" fill="#091518" stroke="#5eead4" strokeWidth="1.7" vectorEffect="non-scaling-stroke" />
+                  </g>
+                  {[[-48, -43], [48, -43], [-48, 43], [48, 43]].map(([x, y], index) => (
+                    <g key={index} aria-label={`Alça de redimensionamento ${index + 1}`} className={index === 0 || index === 3 ? "cursor-nwse-resize" : "cursor-nesw-resize"}
+                      onPointerDown={(event) => startDrag(event, selection, "resize")}>
+                      <circle cx={x} cy={y} r={Math.max(10, 20 / selection.scale)} fill="transparent" />
+                      <rect x={x - 4} y={y - 4} width="8" height="8" rx="1.3" fill="#f0fdfa" stroke="#0D9488" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
+                    </g>
+                  ))}
+                </g>
+              )}
+              {selection && rotating && (
+                <g className="print:hidden" pointerEvents="none" transform={`translate(${Math.min(WIDTH - 58, selection.x + 56 * selection.scale)} ${Math.max(0, selection.y - 66 * selection.scale)})`}>
+                  <rect width="55" height="25" rx="5" fill="#091518" stroke="#5eead4" />
+                  <text x="27.5" y="17" textAnchor="middle" fontSize="14" fill="#f0fdfa" className="tabular-nums">{selection.rotation}°</text>
+                </g>
+              )}
+            </g>
           </svg>
         ) : (
           <div className="grid min-h-48 place-content-center justify-items-center gap-2 px-4 text-center text-sm text-slate-300 sm:min-h-64">

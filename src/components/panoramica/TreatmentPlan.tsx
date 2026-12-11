@@ -1,18 +1,25 @@
 import { Check, Plus, X } from "lucide-react";
 import { NumberField } from "@/components/ui/NumberField";
+import { pricingSpecialties, tablePrice } from "@/lib/calculations/pricing";
 import { money } from "@/lib/demo-format";
 import { specialties } from "@/lib/quotes";
 import { cn } from "@/lib/utils";
-import type { TreatmentItem } from "@/store/demo-data";
+import type { Procedure, TreatmentItem } from "@/store/demo-data";
 
 type Props = {
   items: TreatmentItem[];
   locked: boolean;
   onChange?: (items: TreatmentItem[]) => void;
   showValues?: boolean;
+  catalog?: Procedure[];
+  discountRate?: number;
 };
 
-export function TreatmentPlan({ items, locked, onChange, showValues = true }: Props) {
+export function TreatmentPlan({ items, locked, onChange, showValues = true, catalog = [], discountRate = 0 }: Props) {
+  const groups = locked ? [] : pricingSpecialties.map((specialty) => ({
+    specialty, procedures: catalog.filter((procedure) => procedure.specialty === specialty),
+  })).filter(({ procedures }) => procedures.length);
+
   function update(id: string, patch: Partial<TreatmentItem>) {
     onChange?.(items.map((item) => item.id === id ? { ...item, ...patch } : item));
   }
@@ -29,7 +36,7 @@ export function TreatmentPlan({ items, locked, onChange, showValues = true }: Pr
         <div>
           <h2 id="treatment-plan-heading" className="text-base font-semibold">Plano de Tratamento</h2>
           {onChange && <p className="mt-1 text-xs text-slate-600 print:hidden">
-            {locked ? "Os valores aprovados estão vinculados às parcelas em Recebíveis." : "Preencha o procedimento e o valor de cada linha."}
+            {locked ? "Os valores aprovados estão vinculados às parcelas em Recebíveis." : "Escolha um procedimento para copiar o preço de tabela ou preencha a linha manualmente."}
           </p>}
         </div>
         {!locked && (
@@ -71,8 +78,19 @@ export function TreatmentPlan({ items, locked, onChange, showValues = true }: Pr
                   </td>
                   <td>
                     <span className={locked ? undefined : "hidden print:inline"}>{item.procedure || "—"}</span>
-                    {!locked && <input type="text" aria-label={`Procedimento, linha ${row}`} autoComplete="off" value={item.procedure}
-                      maxLength={160} placeholder="Digite o procedimento" className="field min-w-36 print:hidden" onChange={(event) => update(item.id, { procedure: event.target.value })} />}
+                    {!locked && <div className="space-y-1.5 print:hidden">
+                      <input type="text" aria-label={`Procedimento, linha ${row}`} autoComplete="off" value={item.procedure}
+                        maxLength={160} placeholder="Digite o procedimento" className="field min-w-36" onChange={(event) => update(item.id, { procedure: event.target.value })} />
+                      {groups.length > 0 && <select aria-label={`Escolher do catálogo, linha ${row}`} className="field min-w-36 max-w-56" value="" onChange={(event) => {
+                        const selected = catalog.find(({ id }) => id === event.target.value);
+                        if (selected) update(item.id, { procedure: selected.name, specialty: selected.specialty, amount: tablePrice(selected.desiredPrice, discountRate) });
+                      }}>
+                        <option value="">Escolher do catálogo</option>
+                        {groups.map(({ specialty, procedures }) => <optgroup key={specialty} label={specialty}>
+                          {procedures.map((procedure) => <option key={procedure.id} value={procedure.id}>{procedure.name} · {money(tablePrice(procedure.desiredPrice, discountRate))}</option>)}
+                        </optgroup>)}
+                      </select>}
+                    </div>}
                   </td>
                   <td>
                     <span className={locked ? undefined : "hidden print:inline"}>{item.region || "—"}</span>
