@@ -1,17 +1,18 @@
 "use client";
 
 import {
-  Archive, Beaker, CalendarDays, Calculator, ChartNoAxesCombined, ChevronDown, ChevronsUpDown, ClipboardList,
-  FileText, Handshake, House, Landmark, Menu, PanelLeftClose, PanelLeftOpen, Percent, Settings, Users, Wallet, WalletCards, X,
+  Archive, Beaker, CalendarDays, Calculator, ChartNoAxesCombined, ChevronDown, ClipboardList,
+  FileText, Handshake, House, Landmark, LockKeyhole, LogOut, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Percent, ScanLine, Settings, Users, Wallet, WalletCards, X,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { canAccessClinicRoute, clinicHome, roleNames, type ClinicRole } from "@/lib/clinic-access";
+import { canAccessClinicRoute } from "@/lib/clinic-access";
 import { cn } from "@/lib/utils";
-import { doctorAddress, doctorLabel } from "@/store/clinic-collaboration";
-import { useClinicRole } from "@/store/clinic-profile";
+import { hasFeature, planNames, routeFeature, type PlanFeature } from "@/lib/plans";
+import { logout } from "@/server/actions/auth.actions";
+import { useClinicRole, useClinicSession } from "@/store/clinic-profile";
 import { useOdontoBrain } from "@/store/odontobrain-context";
 import { BrandEmblem } from "./BrandEmblem";
 
@@ -30,8 +31,10 @@ const mainGroups: { title: string; items: MenuItem[] }[] = [
     title: "Comercial e clínico",
     items: [
       { href: "/orcamentos", label: "Orçamentos & Raio-X", icon: ClipboardList },
+      { href: "/odontograma", label: "Odontograma", icon: ScanLine },
       { href: "/precificacao", label: "Precificação & Hora", icon: Calculator },
       { href: "/laboratorio", label: "Laboratório", icon: Beaker },
+      { href: "/whatsapp", label: "Agente WhatsApp", icon: MessageCircle },
     ],
   },
 ];
@@ -59,22 +62,17 @@ function initials(name: string) {
   return (parts[0]?.[0] ?? "") + (parts.length > 1 ? parts.at(-1)?.[0] ?? "" : "");
 }
 
-export function AppSidebar() {
+export function AppSidebar({ onUpgrade }: { onUpgrade: (feature: PlanFeature) => void }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [compact, setCompact] = useState(false);
   const [financeDisclosure, setFinanceDisclosure] = useState<{ path: string; open: boolean }>();
   const { data } = useOdontoBrain();
-  const { profile, role, setClinicRole } = useClinicRole();
-  const dentists = data?.dentists.filter(({ inactive }) => !inactive) ?? [];
-  const doctor = role === "doctor" ? dentists.find(({ id }) => id === profile?.doctorId) ?? dentists[0] : undefined;
-  const staff = role === "secretary" ? data?.secretaries?.[0] : role === "assistant" ? data?.assistants?.[0] : undefined;
-  const profileName = doctor?.name ?? staff?.name ?? (role ? roleNames[role] : "Perfil da clínica");
-  const profileTitle = role === "doctor" ? "Consultório" : role ? roleNames[role] : "";
-  const address = doctor ? doctorAddress(doctor.id) : role ?? "";
-  const clinicName = data?.clinic.name ?? "Instituto Odontológico Prime";
-  const permitted = ({ href }: MenuItem) => !!role && canAccessClinicRoute(role, href);
+  const { role } = useClinicRole();
+  const { plan, memberRole, fullName, userId, clinicName: originalName } = useClinicSession();
+  const profileName = data?.dentists.find(({ id }) => id === userId)?.name ?? data?.assistants?.find(({ id }) => id === userId)?.name ?? fullName;
+  const clinicName = data?.clinic.name ?? originalName;
+  const permitted = ({ href }: MenuItem) => canAccessClinicRoute(role, href) && (href !== "/configuracoes" || memberRole === "owner");
   const active = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const financeItems = finance.filter(permitted);
   const financeActive = financeItems.some(({ href }) => active(href));
@@ -85,13 +83,21 @@ export function AppSidebar() {
 
   function navItem({ href, label, icon: Icon }: MenuItem) {
     const selected = active(href);
+    const feature = routeFeature(href);
+    const locked = !!feature && !hasFeature(plan, feature);
+    const visibleLabel = href === "/precificacao" && plan === "estudante" ? "Simulador de Hora Clínica" : label;
+    const className = cn(rowClass, compact && "lg:justify-center lg:px-0", selected && "bg-sidebar-active font-semibold text-sidebar-ink");
+    const contents = (
+      <>
+        <Icon size={17} strokeWidth={1.75} aria-hidden="true" className={cn("shrink-0 text-slate-500", selected && "fill-primary-hover/10 text-primary-hover")} />
+        <span className={cn("flex-1", compact && "lg:sr-only")}>{visibleLabel}</span>
+        {locked && <LockKeyhole size={13} strokeWidth={1.75} aria-hidden="true" className={cn("shrink-0 text-slate-500", compact && "lg:size-3")} />}
+      </>
+    );
     return (
       <li key={href}>
-        <Link href={href} title={compact ? label : undefined} aria-current={selected ? "page" : undefined} onClick={() => setMenuOpen(false)}
-          className={cn(rowClass, compact && "lg:justify-center lg:px-0", selected && "bg-sidebar-active font-semibold text-sidebar-ink")}>
-          <Icon size={17} strokeWidth={1.75} aria-hidden="true" className={cn("shrink-0 text-slate-500", selected && "fill-primary-hover/10 text-primary-hover")} />
-          <span className={cn(compact && "lg:sr-only")}>{label}</span>
-        </Link>
+        {locked ? <button type="button" className={className} aria-label={`${visibleLabel} (recurso bloqueado)`} title={`${visibleLabel} · Ver planos`} onClick={() => onUpgrade(feature)}>{contents}</button>
+          : <Link href={href} title={compact ? visibleLabel : undefined} aria-current={selected ? "page" : undefined} onClick={() => setMenuOpen(false)} className={className}>{contents}</Link>}
       </li>
     );
   }
@@ -154,30 +160,15 @@ export function AppSidebar() {
           )}
         </nav>
 
-        <footer className="shrink-0 border-t border-sidebar-border p-2.5">
-          <div className="relative rounded-lg hover:bg-sidebar-active focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-primary">
-            <div aria-hidden="true" className={cn("flex min-h-10 items-center gap-2 p-1.5", compact && "lg:justify-center")}>
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sidebar-active text-xs font-semibold text-sidebar-ink uppercase">{initials(profileName)}</span>
-              <span className={cn("min-w-0 flex-1", compact && "lg:hidden")}>
-                <span className="block text-xs leading-4 font-semibold break-words">{profileName}</span>
-                <span id="sidebar-profile-role" className="block text-[11px] leading-4 text-slate-500">{profileTitle}</span>
-              </span>
-              <ChevronsUpDown size={14} strokeWidth={1.75} className={cn("shrink-0 text-slate-500", compact && "lg:hidden")} />
-            </div>
-            <select aria-label="Perfil de acesso" aria-describedby="sidebar-profile-role" title={profileName} value={address} disabled={!role || !data} onChange={(event) => {
-              const [selectedRole, doctorId] = event.target.value.split(":", 2) as [ClinicRole, string?];
-              setClinicRole(selectedRole, doctorId);
-              setMenuOpen(false);
-              if (!canAccessClinicRoute(selectedRole, pathname)) router.replace(clinicHome(selectedRole));
-            }} className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-default">
-              {(!address || (role === "doctor" && !doctor)) && <option value={address}>Selecionar perfil</option>}
-              <optgroup label={roleNames.doctor}>
-                {dentists.map((dentist) => <option key={dentist.id} value={doctorAddress(dentist.id)}>{doctorLabel(dentist)}</option>)}
-              </optgroup>
-              <option value="secretary">{roleNames.secretary}</option>
-              <option value="assistant">{roleNames.assistant}</option>
-            </select>
+        <footer className={cn("flex shrink-0 items-center gap-1 border-t border-sidebar-border p-2.5", compact && "lg:flex-col")}>
+          <div className={cn("flex min-h-10 min-w-0 flex-1 items-center gap-2 p-1.5", compact && "lg:justify-center")}>
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sidebar-active text-xs font-semibold text-sidebar-ink uppercase">{initials(profileName)}</span>
+            <span className={cn("min-w-0 flex-1", compact && "lg:sr-only")}>
+              <span className="block text-xs leading-4 font-semibold break-words">{profileName}</span>
+              <span className="block text-[11px] leading-4 text-slate-500">{memberRole === "assistant" ? "Assistente" : "Consultório"} · {planNames[plan]}</span>
+            </span>
           </div>
+          <form action={logout}><button type="submit" aria-label="Sair da conta" title="Sair da conta" className={iconButton}><LogOut size={17} strokeWidth={1.75} aria-hidden="true" /></button></form>
         </footer>
       </div>
     </aside>

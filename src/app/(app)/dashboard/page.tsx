@@ -10,7 +10,8 @@ import { clinicDate, formatDate, money, shiftDate } from "@/lib/demo-format";
 import { quoteTotal } from "@/lib/quotes";
 import type { AppointmentStatus, DemoData } from "@/store/demo-data";
 import { useOdontoBrain } from "@/store/odontobrain-context";
-import { useClinicRole } from "@/store/clinic-profile";
+import { useClinicRole, useClinicSession } from "@/store/clinic-profile";
+import { hasFeature } from "@/lib/plans";
 
 function Metric({ title, value, icon: Icon, children }: { title: string; value: ReactNode; icon: LucideIcon; children: ReactNode }) {
   return (
@@ -53,7 +54,9 @@ export default function DashboardPage() {
 
 function Dashboard({ data }: { data: DemoData }) {
   const { updateAppointmentStatus } = useOdontoBrain();
-  const { isDoctor } = useClinicRole();
+  const { isDoctor: clinical } = useClinicRole();
+  const { plan } = useClinicSession();
+  const isDoctor = clinical && hasFeature(plan, "receivables");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const today = clinicDate();
@@ -115,8 +118,7 @@ function Dashboard({ data }: { data: DemoData }) {
           <span className="font-medium text-[#DC2626]">{money(overdue)} vencidos</span>
         </Metric>
         <Metric title="Faturamento do Mês" value={money(revenue)} icon={ChartNoAxesCombined}>
-          <progress aria-label="Progresso da meta mensal" className="goal-progress mb-1.5 block w-full" value={Math.min(goalProgress, 100)} max={100} />
-          <span className="flex flex-wrap justify-between gap-x-2">Meta {money(clinic.monthlyGoal)} <strong className="text-teal-800">{goalProgress}%</strong></span>
+        <progress aria-label="Progresso da meta mensal" className="goal-progress mb-1.5 block w-full" value={Number.isFinite(goalProgress) ? Math.min(goalProgress, 100) : 0} max={100} />          <span className="flex flex-wrap justify-between gap-x-2">Meta {money(clinic.monthlyGoal)} <strong className="text-teal-800">{goalProgress}%</strong></span>
         </Metric></>}
       </section>
 

@@ -10,7 +10,7 @@ import { clinicDate, formatDate, money, shiftDate } from "@/lib/demo-format";
 import { quoteTotal } from "@/lib/quotes";
 import { quoteStatuses, type QuoteStatus } from "@/store/demo-data";
 import { useOdontoBrain } from "@/store/odontobrain-context";
-import { useClinicRole } from "@/store/clinic-profile";
+import { useClinicRole, useClinicSession } from "@/store/clinic-profile";
 
 const stages: QuoteStatus[] = ["presentation", "negotiation", "approved", "lost"];
 const stageDot: Record<QuoteStatus, string> = {
@@ -22,6 +22,7 @@ const stageDot: Record<QuoteStatus, string> = {
 
 export default function QuotesPage() {
   const { isDoctor } = useClinicRole();
+  const academic = useClinicSession().plan === "estudante";
   const { data, createQuote } = useOdontoBrain();
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -87,7 +88,7 @@ export default function QuotesPage() {
                           </span>
                           <span className="mt-2 block text-sm font-semibold">{data.patients.find(({ id }) => id === quote.patientId)?.name}</span>
                           <span className="mt-0.5 block text-xs text-slate-600">{data.dentists.find(({ id }) => id === quote.dentistId)?.name}</span>
-                          {isDoctor && <span className="mt-3 block text-base font-semibold tracking-tight tabular-nums">{money(quoteTotal(quote))}</span>}
+                          {isDoctor && !academic && <span className="mt-3 block text-base font-semibold tracking-tight tabular-nums">{money(quoteTotal(quote))}</span>}
                           <span className={`mt-2 flex items-center gap-1.5 border-t border-card-border pt-2 text-xs tabular-nums ${overdue ? "font-medium text-red-700" : "text-slate-600"}`}>
                             <CalendarClock size={15} strokeWidth={1.75} aria-hidden="true" />
                             {quote.followUp ? (

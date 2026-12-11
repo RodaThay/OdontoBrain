@@ -33,8 +33,8 @@ export function clinicAddress(data: DemoData, profile: ClinicProfile): Recipient
 export function clinicRecipients(data: DemoData) {
   return [
     ...data.dentists.filter(({ inactive }) => !inactive).map((doctor) => ({ id: doctorAddress(doctor.id), label: doctorLabel(doctor), role: "doctor" as const })),
-    { id: "secretary" as const, label: "Recepção / Secretária", role: "secretary" as const },
-    { id: "assistant" as const, label: "Assistente (Estoque)", role: "assistant" as const },
+    ...(data.secretaries?.length ? [{ id: "secretary" as const, label: "Recepção / Secretária", role: "secretary" as const }] : []),
+    ...(data.assistants?.length ? [{ id: "assistant" as const, label: "Assistente (Estoque)", role: "assistant" as const }] : []),
   ];
 }
 

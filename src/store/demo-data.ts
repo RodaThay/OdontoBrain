@@ -104,7 +104,11 @@ export type FinancialEntry = {
 export type CashCategory = "otherIncome" | "tax" | "card" | "supplies" | "lab" | "fixed" | "otherExpense";
 export type CashEntry = { id: string; date: string; description: string; category: CashCategory; amount: number };
 export type Dentist = { id: string; name: string; commission: number; cro: string; email?: string; specialty?: string; room?: string; inactive?: boolean };
-export type Patient = { id: string; name: string; phone: string; code: string };
+export type ToothCondition = "healthy" | "caries" | "restoration" | "missing" | "implant";
+export type Patient = {
+  id: string; name: string; phone: string; code: string; birthDate?: string; lastCleaningDate?: string;
+  whatsappOptIn?: boolean; notes?: string; odontogram?: Record<string, ToothCondition>;
+};
 export const labStatusLabels = { inProgress: "Em andamento", late: "Atrasado", received: "Recebido", delivered: "Entregue" };
 export type LabStatus = keyof typeof labStatusLabels;
 

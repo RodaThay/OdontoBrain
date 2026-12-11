@@ -1,11 +1,13 @@
 "use client";
 
-import { ArrowRight, CalendarDays, Phone, ScanLine, Search, X } from "lucide-react";
+import { ArrowRight, CalendarDays, Phone, Plus, ScanLine, Search, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { statusColors } from "@/components/dashboard/AppointmentStatusSelect";
 import { DemoLoading } from "@/components/ui/DemoLoading";
+import { CalendarField } from "@/components/ui/CalendarField";
+import { OperationDialog, OperationFeedback } from "@/components/ui/OperationsUi";
 import { sumMoney } from "@/lib/calculations/finance";
 import { clinicDate, formatShortDate, money } from "@/lib/demo-format";
 import { quoteTotal } from "@/lib/quotes";
@@ -13,15 +15,19 @@ import { cn } from "@/lib/utils";
 import { appointmentStatuses, quoteStatuses } from "@/store/demo-data";
 import { useOdontoBrain } from "@/store/odontobrain-context";
 import { useClinicRole } from "@/store/clinic-profile";
+import { PlanGate } from "@/components/layout/PlanGate";
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 export default function PatientsPage() {
-  const { data } = useOdontoBrain();
+  const { data, createPatient } = useOdontoBrain();
   const { isDoctor } = useClinicRole();
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const drawer = useRef<HTMLDialogElement>(null);
+  const createDialog = useRef<HTMLDialogElement>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   if (!data) return <DemoLoading title="Pacientes" />;
 
   const today = clinicDate();
@@ -34,9 +40,28 @@ export default function PatientsPage() {
   const overdue = receivables.filter((entry) => entry.dueOn < today);
   const images = quotes.filter((quote) => quote.panoramic.source);
 
+  async function add(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setPending(true);
+    const result = await createPatient({
+      name: String(fields.get("name")), phone: String(fields.get("phone")),
+      birthDate: String(fields.get("birthDate") ?? "") || undefined,
+      lastCleaningDate: String(fields.get("lastCleaningDate") ?? "") || undefined,
+      whatsappOptIn: fields.has("whatsapp"), notes: String(fields.get("notes") ?? ""),
+    });
+    setPending(false);
+    setError(result);
+    if (!result) { form.reset(); setSearch(""); createDialog.current?.close(); }
+  }
+
   return (
     <div className="space-y-5">
-      <h1>Pacientes</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1>Pacientes</h1>
+        <button type="button" className="button-primary" onClick={() => { setError(null); createDialog.current?.showModal(); }}><Plus size={17} strokeWidth={1.75} /> Novo paciente</button>
+      </div>
       <label className="relative block max-w-md">
         <Search size={18} strokeWidth={1.75} aria-hidden="true" className="pointer-events-none absolute top-2.5 left-3 text-slate-500" />
         <input type="search" aria-label="Buscar por nome, telefone ou código" placeholder="Buscar por nome, telefone ou código" className="field min-h-10 pl-10" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -72,17 +97,18 @@ export default function PatientsPage() {
               <button type="button" aria-label="Fechar ficha" className="rounded-lg p-2 hover:bg-slate-100" onClick={() => drawer.current?.close()}><X size={19} strokeWidth={1.75} /></button>
             </div>
             <div className="space-y-5 p-5">
-              {isDoctor && <section className="surface-card rounded-lg p-4">
+              <Link href={`/odontograma?paciente=${encodeURIComponent(selected.id)}`} className="button-secondary">Abrir odontograma</Link>
+              {isDoctor && <PlanGate feature="receivables"><section className="surface-card rounded-lg p-4">
                 <h3 className="font-semibold">Saldo financeiro</h3>
                 <div className="mt-3 grid grid-cols-2 gap-2 text-sm tabular-nums">
                   <p>Em aberto <strong className="block text-lg">{money(sumMoney(receivables.map(({ amount }) => amount)))}</strong></p>
                   <p>Vencido <strong className="block text-lg text-red-700">{money(sumMoney(overdue.map(({ amount }) => amount)))}</strong></p>
                 </div>
-              </section>}
+              </section></PlanGate>}
               <section className="surface-card overflow-hidden rounded-lg">
                 <h3 className="border-b border-card-border p-4 font-semibold">Orçamentos</h3>
                 {quotes.length ? <ul className="divide-y divide-card-border">{quotes.map((quote) => (
-                  <li key={quote.id}><Link href={`/orcamentos/${quote.id}`} className="flex items-center justify-between gap-2 px-4 py-3 text-sm hover:bg-slate-50"><span>{quote.id} · {quoteStatuses[quote.status]}</span>{isDoctor && <strong className="tabular-nums">{money(quoteTotal(quote))}</strong>}</Link></li>
+                  <li key={quote.id}><Link href={`/orcamentos/${quote.id}`} className="flex items-center justify-between gap-2 px-4 py-3 text-sm hover:bg-slate-50"><span>{quote.id} · {quoteStatuses[quote.status]}</span>{isDoctor && <PlanGate feature="commercial"><strong className="tabular-nums">{money(quoteTotal(quote))}</strong></PlanGate>}</Link></li>
                 ))}</ul> : <p className="p-4 text-sm text-slate-600">Nenhum orçamento registrado.</p>}
               </section>
               <section className="surface-card overflow-hidden rounded-lg">
@@ -101,6 +127,20 @@ export default function PatientsPage() {
           </>
         )}
       </dialog>
+      <OperationDialog ref={createDialog} title="Novo paciente" headingId="new-patient-title" onClose={() => createDialog.current?.close()}>
+        <form onSubmit={add} className="grid gap-3 p-5">
+          <label className="form-label">Nome completo<input name="name" className="field" maxLength={100} required /></label>
+          <label className="form-label">Telefone<input name="phone" className="field" type="tel" maxLength={32} /></label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="form-label">Data de nascimento<CalendarField name="birthDate" max={today} /></label>
+            <label className="form-label">Última limpeza<CalendarField name="lastCleaningDate" max={today} /></label>
+          </div>
+          <label className="form-label">Anotações<textarea name="notes" className="field" maxLength={2400} /></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="whatsapp" defaultChecked className="accent-primary" /> Autoriza contato por WhatsApp</label>
+          <OperationFeedback error={error} />
+          <button type="submit" className="button-primary justify-self-end" disabled={pending}>Cadastrar paciente</button>
+        </form>
+      </OperationDialog>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
-import type { Point } from "@/lib/quotes";
+import type { PanoramicView, Point } from "@/lib/quotes";
 
 export const WIDTH = 1200;
 export const HEIGHT = 480;
@@ -8,7 +8,7 @@ export const MAX_ZOOM = 4;
 const center = { x: WIDTH / 2, y: HEIGHT / 2 };
 const initialView = { x: 0, y: 0, scale: 1 };
 
-type View = typeof initialView;
+type View = PanoramicView;
 type Pinch = { ids: [number, number]; center: Point; distance: number; view: View };
 type SafariGesture = Event & { clientX: number; clientY: number; scale: number };
 
@@ -40,9 +40,9 @@ function touchPair(first: Point, second: Point) {
   };
 }
 
-export function usePanoramicViewport(svg: RefObject<SVGSVGElement | null>, enabled: boolean, editing: RefObject<unknown>) {
-  const [view, setView] = useState(initialView);
-  const current = useRef(initialView);
+export function usePanoramicViewport(svg: RefObject<SVGSVGElement | null>, enabled: boolean, editing: RefObject<unknown>, saved?: View) {
+  const [view, setView] = useState(() => saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) && saved.scale >= MIN_ZOOM && saved.scale <= MAX_ZOOM ? constrain(saved) : initialView);
+  const current = useRef(view);
   const frame = useRef<number | null>(null);
   const touches = useRef(new Map<number, Point>());
   const pinch = useRef<Pinch | null>(null);

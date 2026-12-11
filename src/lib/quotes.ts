@@ -72,11 +72,13 @@ export function pieceLabel(piece: PieceAppearance): string {
 }
 export type ClinicalStroke = { id: string; color: ClinicalColor; width: number; points: Point[] };
 
-export type PanoramicSource = { kind: "model" } | { kind: "image"; dataUrl: string };
+export type PanoramicSource = { kind: "model" } | { kind: "image"; dataUrl: string; storagePath?: string };
+export type PanoramicView = Point & { scale: number };
 export type PanoramicPlan = {
   source: PanoramicSource | null;
   pieces: DentalPiece[];
   strokes: ClinicalStroke[];
+  viewport?: PanoramicView;
   piecePhotos?: Partial<Record<LegacyPhotoKind, string>>;
 };
 

@@ -120,7 +120,7 @@ export function storeDocumentDraft(data: DemoData, key: string, draft: DocumentD
 
 export function editSettings(data: DemoData, clinic: ClinicSettings): DemoData | string {
   if (!clinic.name.trim() || !clinic.cro.trim() || !Number.isInteger(clinic.chairs) || clinic.chairs < 1 || clinic.chairs > 50 ||
-    !Number.isFinite(clinic.hoursPerMonth) || clinic.hoursPerMonth <= 0 || clinic.hoursPerMonth > 744 || !Number.isFinite(clinic.monthlyGoal) || clinic.monthlyGoal <= 0) {
+    !Number.isFinite(clinic.hoursPerMonth) || clinic.hoursPerMonth <= 0 || clinic.hoursPerMonth > 744 || !Number.isFinite(clinic.monthlyGoal) || clinic.monthlyGoal < 0) {
     return "Revise os dados da clínica.";
   }
   return { ...data, clinic: { ...data.clinic, ...clinic } };

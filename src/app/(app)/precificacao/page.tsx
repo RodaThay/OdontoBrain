@@ -12,6 +12,7 @@ import { money } from "@/lib/demo-format";
 import { cn } from "@/lib/utils";
 import type { Clinic, Procedure } from "@/store/demo-data";
 import { useOdontoBrain } from "@/store/odontobrain-context";
+import { useClinicSession } from "@/store/clinic-profile";
 
 const decimal = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const percent = (value: number | null) => value === null ? "—" : `${decimal.format(value)}%`;
@@ -70,7 +71,7 @@ function ScenarioCosts({ scenario }: { scenario: Scenario }) {
   );
 }
 
-function CostPanel({ clinic, onEdit, onParameter }: { clinic: Clinic; onEdit: (cost?: FixedCost) => void; onParameter: (key: PricingParameter, value: number) => void }) {
+function CostPanel({ clinic, academic, onEdit, onParameter }: { clinic: Clinic; academic: boolean; onEdit: (cost?: FixedCost) => void; onParameter: (key: PricingParameter, value: number) => void }) {
   const { pricing, fixedCosts } = clinic;
   const { usefulHours } = calculateClinicalHour(0, pricing.totalHours, pricing.idleRate, pricing.evaluationRate);
   return (
@@ -81,20 +82,20 @@ function CostPanel({ clinic, onEdit, onParameter }: { clinic: Clinic; onEdit: (c
       <div className="space-y-4 border-t border-card-border p-4 sm:p-5">
         <div className="grid gap-5 xl:grid-cols-2">
           <fieldset className="min-w-0">
-            <legend className="mb-3 text-sm font-semibold">Capacidade e desconto</legend>
+            <legend className="mb-3 text-sm font-semibold">{academic ? "Capacidade" : "Capacidade e desconto"}</legend>
             <div className="grid gap-3 min-[440px]:grid-cols-2">
-              {capacityFields.map(({ key, label, min, max }) => <label key={key} className="form-label">{label}<NumberField label={label} value={pricing[key]} min={min} max={max} onChange={(value) => onParameter(key, value)} /></label>)}
+              {capacityFields.filter(({ key }) => !academic || key !== "discountRate").map(({ key, label, min, max }) => <label key={key} className="form-label">{label}<NumberField label={label} value={pricing[key]} min={min} max={max} onChange={(value) => onParameter(key, value)} /></label>)}
             </div>
             <p className="mt-3 text-xs text-slate-600 tabular-nums">Horas Úteis = Horas Totais × (1 − ociosidade) = <strong>{decimal.format(usefulHours)} h</strong></p>
           </fieldset>
-          <fieldset className="min-w-0">
+          {!academic && <fieldset className="min-w-0">
             <legend className="mb-3 text-sm font-semibold">Percentuais globais</legend>
             <div className="grid gap-3 min-[440px]:grid-cols-2">
               {(Object.keys(rateLabels) as (keyof typeof rateLabels)[]).map((key) => <label key={key} className="form-label">{rateLabels[key]}
                 <NumberField label={rateLabels[key]} value={pricing.rates[key]} max={100} onChange={(value) => onParameter(key, value)} />
               </label>)}
             </div>
-          </fieldset>
+          </fieldset>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border pt-4">
           <h2 className="text-sm font-semibold">Custos fixos mensais</h2>
@@ -179,6 +180,7 @@ function DailyCalculator({ procedures, onApply }: { procedures: Procedure[]; onA
 
 export default function PricingPage() {
   const { data, setPricingParameter, savePricingCost, savePricingProcedure, updatePricingProcedure, deleteProcedure } = useOdontoBrain();
+  const academic = useClinicSession().plan === "estudante";
   const [filter, setFilter] = useState<(typeof filters)[number]>("Todas");
   const [costEditor, setCostEditor] = useState<FixedCost | "new" | null>(null);
   const [procedureEditor, setProcedureEditor] = useState<Procedure | "new" | null>(null);
@@ -198,7 +200,7 @@ export default function PricingPage() {
 
   return (
     <div className="min-w-0 space-y-5">
-      <h1>Precificação &amp; Hora</h1>
+      <h1>{academic ? "Simulador de Hora Clínica" : "Precificação & Hora"}</h1>
       <section aria-label="Indicadores de custo clínico" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {indicators.map(([label, value, formula]) => <div key={label} className="surface-card flex flex-col rounded-lg p-4">
           <h2 className="text-sm font-medium text-slate-600">{label}</h2>
@@ -207,8 +209,8 @@ export default function PricingPage() {
         </div>)}
       </section>
       <OperationFeedback error={error} />
-      <CostPanel clinic={clinic} onEdit={(cost) => setCostEditor(cost ?? "new")} onParameter={async (key, value) => setError(await setPricingParameter(key, value))} />
-      <DailyCalculator procedures={procedures} onApply={(id, dentistPay) => updatePricingProcedure(id, { dentistPay })} />
+      <CostPanel clinic={clinic} academic={academic} onEdit={(cost) => setCostEditor(cost ?? "new")} onParameter={async (key, value) => setError(await setPricingParameter(key, value))} />
+      {!academic && <><DailyCalculator procedures={procedures} onApply={(id, dentistPay) => updatePricingProcedure(id, { dentistPay })} />
       <section className="surface-card min-w-0 rounded-lg" aria-labelledby="pricing-table-heading">
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
           <h2 id="pricing-table-heading" className="text-base font-semibold">3. Precificação por Especialidade</h2>
@@ -260,10 +262,10 @@ export default function PricingPage() {
             </tbody>
           </table>
         </div>
-      </section>
+      </section></>}
       {costEditor && <CostEditor cost={costEditor === "new" ? undefined : costEditor} onClose={() => setCostEditor(null)}
         onSave={(cost) => savePricingCost(cost, costEditor === "new" ? undefined : costEditor.id)} />}
-      {procedureEditor && <ProcedureEditor procedure={procedureEditor === "new" ? undefined : procedureEditor} defaultSpecialty={filter === "Todas" ? undefined : filter}
+      {!academic && procedureEditor && <ProcedureEditor procedure={procedureEditor === "new" ? undefined : procedureEditor} defaultSpecialty={filter === "Todas" ? undefined : filter}
         settings={pricing} onClose={() => setProcedureEditor(null)}
         onSave={(procedure) => savePricingProcedure(procedure, procedureEditor === "new" ? undefined : procedureEditor.id)}
         onRemove={() => procedureEditor === "new" ? Promise.resolve(null) : deleteProcedure(procedureEditor.id)} />}

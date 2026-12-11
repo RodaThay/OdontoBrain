@@ -1,179 +1,140 @@
 "use client";
 
-import { Pencil, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { Copy, Pencil, Save, Trash2, UserPlus } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { DemoLoading } from "@/components/ui/DemoLoading";
 import { OperationDialog, OperationFeedback } from "@/components/ui/OperationsUi";
+import { memberLimits, planNames } from "@/lib/plans";
+import { useClinicSession } from "@/store/clinic-profile";
 import { useOdontoBrain } from "@/store/odontobrain-context";
-import { roleNames, type ClinicRole } from "@/lib/clinic-access";
-import { AssistantInviteDialog } from "@/components/layout/AssistantInviteDialog";
-import type { StaffMember } from "@/store/clinic-collaboration";
 import type { Dentist } from "@/store/demo-data";
+import type { StaffMember } from "@/store/clinic-collaboration";
 
-type TeamMember = (Dentist & { role: "doctor" }) | (StaffMember & { role: "secretary" | "assistant" });
+type Member = { staff: true; entry: StaffMember } | { staff: false; entry: Dentist };
 
 export default function SettingsPage() {
-  const { data, saveClinicSettings, resetDemoData, saveTeamMember, removeTeamMember } = useOdontoBrain();
-  const confirmation = useRef<HTMLDialogElement>(null);
-  const memberDialog = useRef<HTMLDialogElement>(null);
-  const [editing, setEditing] = useState<TeamMember | null>(null);
-  const [memberFormVersion, setMemberFormVersion] = useState(0);
-  const [memberRole, setMemberRole] = useState<ClinicRole>("doctor");
-  const [memberError, setMemberError] = useState<string | null>(null);
-  const [version, setVersion] = useState(0);
+  const { data, saveClinicSettings, editMember, generateInvite } = useOdontoBrain();
+  const { plan, userId, verification } = useClinicSession();
+  const editor = useRef<HTMLDialogElement>(null);
+  const invitation = useRef<HTMLDialogElement>(null);
+  const [selected, setSelected] = useState<Member>();
+  const [link, setLink] = useState("");
   const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
   if (!data) return <DemoLoading title="Configurações" />;
-
   const { clinic } = data;
-  const team: TeamMember[] = [
-    ...data.dentists.filter(({ inactive }) => !inactive).map((member) => ({ ...member, role: "doctor" as const })),
-    ...(data.secretaries ?? []).map((member) => ({ ...member, role: "secretary" as const })),
-    ...(data.assistants ?? []).map((member) => ({ ...member, role: "assistant" as const })),
+  const staff = data.assistants ?? [];
+  const team: Member[] = [
+    ...data.dentists.filter(({ inactive }) => !inactive).map((entry) => ({ staff: false as const, entry })),
+    ...staff.map((entry) => ({ staff: true as const, entry })),
   ];
-
-  function openMember(member: TeamMember | null) {
-    setEditing(member);
-    setMemberRole(member?.role ?? "doctor");
-    setMemberError(null);
-    setMemberFormVersion((version) => version + 1);
-    memberDialog.current?.showModal();
-  }
-
-  async function saveMember(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const member = { name: String(fields.get("name")), email: String(fields.get("email")) };
-    setPending(true);
-    const result = await saveTeamMember(memberRole === "doctor"
-      ? { ...member, role: memberRole, cro: String(fields.get("cro")), commission: Number(fields.get("commission")), specialty: String(fields.get("specialty")), room: String(fields.get("room")) }
-      : { ...member, role: memberRole }, editing?.id);
-    setPending(false);
-    setMemberError(result);
-    if (!result) {
-      memberDialog.current?.close();
-      setError(null);
-      setNotice(editing ? "Membro atualizado." : "Membro adicionado à equipe.");
-    }
-  }
-
-  async function removeMember(id: string, name: string) {
-    if (!window.confirm(`Remover ${name} da equipe?`)) return;
-    setPending(true);
-    const result = await removeTeamMember(id);
-    setPending(false);
-    setError(result);
-    setNotice(result ? "" : "Membro removido da equipe.");
-  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     setPending(true);
     const result = await saveClinicSettings({
-      name: String(fields.get("name")).trim(),
-      cro: String(fields.get("cro")).trim(),
-      address: String(fields.get("address")).trim(),
-      phone: String(fields.get("phone")).trim(),
-      chairs: Number(fields.get("chairs")),
-      hoursPerMonth: Number(fields.get("hours")),
-      monthlyGoal: Number(fields.get("goal")),
+      name: String(fields.get("name")).trim(), cro: clinic.cro,
+      address: String(fields.get("address")).trim(), phone: String(fields.get("phone")).trim(),
+      chairs: Number(fields.get("chairs")), hoursPerMonth: Number(fields.get("hours")), monthlyGoal: Number(fields.get("goal")),
     });
     setPending(false);
     setError(result);
     setNotice(result ? "" : "Configurações salvas.");
   }
 
+  async function saveMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected) return;
+    const fields = new FormData(event.currentTarget);
+    setPending(true);
+    const result = await editMember(selected.entry.id, {
+      name: String(fields.get("name")).trim(), specialty: String(fields.get("specialty") ?? "").trim(),
+      room: String(fields.get("room") ?? "").trim(), commission: Number(fields.get("commission") ?? 0),
+    });
+    setPending(false);
+    setModalError(result);
+    if (!result) { setNotice("Membro atualizado."); editor.current?.close(); }
+  }
+
+  async function invite(role: "assistant" | "dentist") {
+    setPending(true);
+    setLink("");
+    setModalError(null);
+    invitation.current?.showModal();
+    const result = await generateInvite(role);
+    setPending(false);
+    if (result.error) setModalError(result.error);
+    else setLink(new URL(`/cadastro?convite=${result.token}`, window.location.origin).href);
+  }
+
   return (
     <div className="space-y-5">
-      <h1>Configurações</h1>
-      <form key={version} onSubmit={save} className="space-y-5">
-        <section className="surface-card rounded-lg p-5">
-          <h2 className="mb-4 font-semibold">Dados da clínica</h2>
-          <div className="grid gap-4 md:grid-cols-2">
-            <label className="form-label">Nome da clínica<input name="name" required maxLength={100} defaultValue={clinic.name} className="field" /></label>
-            <label className="form-label">CRO da clínica<input name="cro" required maxLength={55} defaultValue={clinic.cro} className="field" /></label>
-            <label className="form-label">Endereço<input name="address" maxLength={160} defaultValue={clinic.address} className="field" /></label>
-            <label className="form-label">Telefone<input type="tel" name="phone" maxLength={30} defaultValue={clinic.phone} className="field" /></label>
-          </div>
-          <div className="mt-4 grid gap-4 border-t border-card-border pt-4 sm:grid-cols-3">
-            <label className="form-label">Cadeiras<input type="number" name="chairs" required min={1} max={50} defaultValue={clinic.chairs} className="field" /></label>
-            <label className="form-label">Horas/mês por cadeira<input type="number" name="hours" required min=".01" max={744} step=".01" defaultValue={clinic.hoursPerMonth || ""} className="field" /></label>
-            <label className="form-label">Meta mensal (R$)<input type="number" name="goal" required min=".01" step=".01" defaultValue={clinic.monthlyGoal} className="field" /></label>
-          </div>
-        </section>
-        <button type="submit" className="button-primary disabled:opacity-50" disabled={pending}><Save size={17} strokeWidth={1.75} /> Salvar configurações</button>
+      <div><h1>Configurações</h1><p className="mt-1 text-sm text-slate-600">Plano {planNames[plan]} · {verification === "verified" ? "Cadastro verificado" : "Verificação pendente"}</p></div>
+      <OperationFeedback error={error} notice={notice} />
+      <form onSubmit={save} className="surface-card space-y-4 rounded-lg p-5">
+        <h2 className="font-semibold">Dados da clínica</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="form-label">Nome<input name="name" className="field" defaultValue={clinic.name} required maxLength={100} /></label>
+          <label className="form-label">CRO<input className="field" value={clinic.cro} readOnly /></label>
+          <label className="form-label">Endereço<input name="address" className="field" defaultValue={clinic.address} /></label>
+          <label className="form-label">Telefone<input name="phone" type="tel" className="field" defaultValue={clinic.phone} /></label>
+          <label className="form-label">Cadeiras<input name="chairs" type="number" className="field" min={1} max={50} defaultValue={clinic.chairs} required /></label>
+          <label className="form-label">Horas por mês<input name="hours" type="number" className="field" min={1} max={744} step=".01" defaultValue={clinic.hoursPerMonth} required /></label>
+          <label className="form-label">Meta mensal<input name="goal" type="number" className="field" min={0} step=".01" defaultValue={clinic.monthlyGoal} required /></label>
+        </div>
+        <button type="submit" className="button-primary" disabled={pending}><Save size={17} strokeWidth={1.75} /> Salvar configurações</button>
       </form>
       <section className="surface-card rounded-lg p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-semibold">Equipe e acessos</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="font-semibold">Equipe e acessos</h2><p className="text-xs text-slate-600">{plan === "pro" ? `${staff.length} de 2 auxiliares ativos` : "Convites para dentistas e auxiliares"}</p></div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="button-secondary" onClick={() => openMember(null)}><Plus size={17} strokeWidth={1.75} /> Adicionar novo membro</button>
-            <AssistantInviteDialog />
+            <button type="button" className="button-secondary disabled:opacity-50" disabled={pending || staff.length >= memberLimits[plan]} onClick={() => void invite("assistant")}><UserPlus size={17} strokeWidth={1.75} /> Convidar auxiliar</button>
+            {plan === "scale" && <button type="button" className="button-secondary" disabled={pending} onClick={() => void invite("dentist")}><UserPlus size={17} strokeWidth={1.75} /> Convidar dentista</button>}
           </div>
         </div>
-        <div className="space-y-4">
+        <ul className="mt-4 divide-y divide-card-border border-t border-card-border">
           {team.map((member) => (
-            <div key={member.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-card-border p-3">
-              <div>
-                <p className="text-sm font-semibold">{member.name} <span className="ml-1 text-xs font-medium text-slate-600">· {roleNames[member.role]}</span></p>
-                <p className="mt-0.5 text-xs break-all text-slate-600">{member.email}</p>
-                {member.role === "doctor" && <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
-                  {[member.specialty, member.room, member.cro, `Comissão ${member.commission}%`].filter(Boolean).join(" · ")}
-                </p>}
-              </div>
+            <li key={member.entry.id} className="flex items-center justify-between gap-2 py-3">
+              <div><p className="font-medium">{member.entry.name}</p><p className="text-xs text-slate-600">{member.staff ? "Auxiliar" : member.entry.id === userId ? "Titular" : "Dentista"}</p></div>
               <div className="flex gap-1">
-                <button type="button" disabled={pending} aria-label={`Editar ${member.name}`} className="rounded-md p-2 text-slate-500 hover:bg-teal-50 hover:text-teal-800" onClick={() => openMember(member)}><Pencil size={17} strokeWidth={1.75} /></button>
-                <button type="button" disabled={pending} aria-label={`Remover ${member.name}`} className="rounded-md p-2 text-slate-500 hover:bg-red-50 hover:text-red-700" onClick={() => void removeMember(member.id, member.name)}><Trash2 size={17} strokeWidth={1.75} /></button>
+                <button type="button" className="button-secondary" aria-label={`Editar ${member.entry.name}`} onClick={() => { setSelected(member); setModalError(null); editor.current?.showModal(); }}><Pencil size={16} strokeWidth={1.75} /></button>
+                {member.entry.id !== userId && <button type="button" className="button-secondary" aria-label={`Remover ${member.entry.name}`} disabled={pending} onClick={async () => {
+                  if (!window.confirm(`Remover o acesso de ${member.entry.name}?`)) return;
+                  setPending(true);
+                  const result = await editMember(member.entry.id);
+                  setPending(false);
+                  setError(result);
+                  setNotice(result ? "" : "Acesso removido.");
+                }}><Trash2 size={16} strokeWidth={1.75} /></button>}
               </div>
-            </div>
+            </li>
           ))}
-        </div>
-        <p className="mt-3 text-xs text-slate-600">O percentual atualizado é aplicado nas próximas baixas.</p>
+        </ul>
       </section>
-      <OperationFeedback error={error} notice={notice} />
-      <OperationDialog ref={memberDialog} title={editing ? "Editar membro" : "Adicionar novo membro"} headingId="new-member-title" onClose={() => memberDialog.current?.close()}>
-        <form key={memberFormVersion} className="grid gap-4 p-5" onSubmit={saveMember}>
-          <label className="form-label">Nome completo<input name="name" required maxLength={90} defaultValue={editing?.name} className="field" /></label>
-          <label className="form-label">Cargo<select aria-label="Cargo" className="field" value={memberRole} onChange={(event) => setMemberRole(event.target.value as ClinicRole)}>
-            {Object.entries(roleNames).map(([role, label]) => <option key={role} value={role}>{label}</option>)}
-          </select></label>
-          <label className="form-label">E-mail de acesso<input name="email" required type="email" maxLength={130} defaultValue={editing?.email} className="field" /></label>
-          {memberRole === "doctor" && <div className="grid grid-cols-2 gap-3">
-            <label className="form-label">Especialidade<input name="specialty" required maxLength={80} defaultValue={editing?.role === "doctor" ? editing.specialty : ""} className="field" /></label>
-            <label className="form-label">Sala / Consultório<input name="room" required maxLength={80} defaultValue={editing?.role === "doctor" ? editing.room : ""} className="field" /></label>
-            <label className="form-label">CRO<input name="cro" required maxLength={55} defaultValue={editing?.role === "doctor" ? editing.cro : ""} className="field" /></label>
-            <label className="form-label">Comissão (%)<input name="commission" type="number" required min={0} max={100} step=".01" defaultValue={editing?.role === "doctor" ? editing.commission : 0} className="field" /></label>
-          </div>}
-          <OperationFeedback error={memberError} />
-          <div className="flex justify-end gap-2">
-            <button type="button" className="button-secondary" onClick={() => memberDialog.current?.close()}>Cancelar</button>
-            <button type="submit" disabled={pending} className="button-primary disabled:opacity-50">Salvar membro</button>
-          </div>
-        </form>
+      <OperationDialog ref={editor} title="Editar membro" headingId="edit-clinic-member" onClose={() => editor.current?.close()}>
+        {selected && <form key={selected.entry.id} onSubmit={saveMember} className="grid gap-3 p-5">
+          <label className="form-label">Nome<input name="name" defaultValue={selected.entry.name} className="field" maxLength={90} required /></label>
+          {!selected.staff && <>
+            <label className="form-label">Especialidade<input name="specialty" defaultValue={selected.entry.specialty} className="field" /></label>
+            <label className="form-label">Consultório<input name="room" defaultValue={selected.entry.room} className="field" /></label>
+            <label className="form-label">Comissão (%)<input name="commission" type="number" min={0} max={100} step=".01" defaultValue={selected.entry.commission} className="field" required /></label>
+          </>}
+          <OperationFeedback error={modalError} />
+          <button type="submit" className="button-primary justify-self-end" disabled={pending}>Salvar membro</button>
+        </form>}
       </OperationDialog>
-      <section className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-lg p-5">
-        <div><h2 className="font-semibold">Dados da demonstração</h2><p className="mt-1 text-xs text-slate-600">Recarregue os dados iniciais antes de uma nova apresentação.</p></div>
-        <button type="button" className="button-secondary" onClick={() => confirmation.current?.showModal()}><RotateCcw size={17} strokeWidth={1.75} /> Restaurar Dados de Demonstração</button>
-      </section>
-      <OperationDialog ref={confirmation} title="Restaurar Dados de Demonstração?" headingId="reset-title" onClose={() => confirmation.current?.close()}>
-        <div className="p-5">
-          <p className="text-sm text-slate-600">As alterações salvas neste navegador serão substituídas pelos dados iniciais.</p>
-          <div className="mt-4 flex justify-end gap-2">
-            <button type="button" className="button-secondary" onClick={() => confirmation.current?.close()}>Cancelar</button>
-            <button type="button" className="button-primary disabled:opacity-50" disabled={pending} onClick={async () => {
-              setPending(true);
-              const result = await resetDemoData();
-              setPending(false);
-              confirmation.current?.close();
-              setError(result);
-              if (!result) {
-                setVersion((current) => current + 1);
-                setNotice("Dados de demonstração restaurados.");
-              }
-            }}>Restaurar dados</button>
-          </div>
+      <OperationDialog ref={invitation} title="Convite para a clínica" headingId="invite-clinic-member" onClose={() => invitation.current?.close()}>
+        <div className="grid gap-3 p-5">
+          {pending && <p role="status">Gerando convite…</p>}
+          <OperationFeedback error={modalError} />
+          {link && <>
+            <p className="text-sm text-slate-600">O convite é de uso único e expira em 48 horas.</p>
+            <label className="form-label">Link do convite<input className="field" readOnly value={link} onFocus={(event) => event.currentTarget.select()} /></label>
+            <button type="button" className="button-secondary justify-self-start" onClick={() => void navigator.clipboard.writeText(link).catch(() => setModalError("Selecione o link para copiá-lo."))}><Copy size={16} strokeWidth={1.75} /> Copiar link</button>
+          </>}
         </div>
       </OperationDialog>
     </div>

@@ -1,8 +1,8 @@
 "use client";
 
 import { Eraser, Hand, ImagePlus, Minus, Move, Pencil, Plus, RotateCcw, ScanLine, Undo2, X } from "lucide-react";
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { clinicalColors, newPanoramicPlan, pieceLabel, piecePhoto, type CatalogPiece, type ClinicalColor, type ClinicalStroke, type DentalPiece, type PanoramicPlan, type PanoramicSource, type Point } from "@/lib/quotes";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { clinicalColors, newPanoramicPlan, pieceLabel, piecePhoto, type CatalogPiece, type ClinicalColor, type ClinicalStroke, type DentalPiece, type PanoramicPlan, type PanoramicSource, type PanoramicView, type Point } from "@/lib/quotes";
 import { cn } from "@/lib/utils";
 import { compressRadiograph } from "./compress-radiograph";
 import { DentalPiecePalette } from "./DentalPiecePalette";
@@ -29,10 +29,10 @@ function drawingPath(points: Point[]): string {
   return `M ${first.x} ${first.y}${rest.length ? rest.map(({ x, y }) => ` L ${x} ${y}`).join("") : " l .01 0"}`;
 }
 
-export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onChange?: (value: PanoramicPlan) => void }) {
+export function PanoramicCanvas({ value, onChange, onViewportChange }: { value: PanoramicPlan; onChange?: (value: PanoramicPlan) => void; onViewportChange?: (view: PanoramicView) => void }) {
   const svg = useRef<SVGSVGElement>(null);
   const gesture = useRef<Gesture | null>(null);
-  const viewport = usePanoramicViewport(svg, !!value.source, gesture);
+  const viewport = usePanoramicViewport(svg, !!value.source, gesture, value.viewport);
   const { view } = viewport;
   const [tool, setTool] = useState<Tool>("brush");
   const [color, setColor] = useState<ClinicalColor>("nerve");
@@ -47,6 +47,7 @@ export function PanoramicCanvas({ value, onChange }: { value: PanoramicPlan; onC
   const selected = value.pieces.find(({ id }) => id === selectedId);
   const selection = draftPiece ?? selected;
   const ready = !!onChange && !!value.source && !isLoading;
+  useEffect(() => onViewportChange?.(view), [onViewportChange, view]);
 
   function canReplace() {
     return (value.pieces.length === 0 && value.strokes.length === 0)

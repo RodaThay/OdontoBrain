@@ -3,14 +3,14 @@
 import { CalendarField } from "@/components/ui/CalendarField";
 import { ArrowLeft, Check, Printer, Save, X } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { DemoLoading } from "@/components/ui/DemoLoading";
 import { BrandEmblem } from "@/components/layout/BrandEmblem";
 import { clinicDate, money } from "@/lib/demo-format";
-import { quoteTotal } from "@/lib/quotes";
+import { quoteTotal, type PanoramicView } from "@/lib/quotes";
 import { quoteStatuses, type DemoData, type Quote } from "@/store/demo-data";
 import { useOdontoBrain, type QuoteDraft } from "@/store/odontobrain-context";
-import { useClinicRole } from "@/store/clinic-profile";
+import { useClinicRole, useClinicSession } from "@/store/clinic-profile";
 import { PanoramicCanvas } from "./PanoramicCanvas";
 import { TreatmentPlan } from "./TreatmentPlan";
 
@@ -51,7 +51,10 @@ function QuoteViewer({ quote, data }: { quote: Quote; data: DemoData }) {
 
 function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
   const { saveQuote, approveQuote } = useOdontoBrain();
+  const academic = useClinicSession().plan === "estudante";
   const [draft, setDraft] = useState<QuoteDraft>(quote);
+  const viewport = useRef(quote.panoramic.viewport);
+  const rememberViewport = useCallback((view: PanoramicView) => { viewport.current = view; }, []);
   const [feedback, setFeedback] = useState<{ message: string; error: boolean } | null>(null);
   const [approvalError, setApprovalError] = useState("");
   const [writing, setWriting] = useState(false);
@@ -75,12 +78,12 @@ function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
   async function save() {
     const items = [...draft.items].sort((a, b) => a.phase - b.phase);
     setWriting(true);
-    const result = await saveQuote(quote.id, { ...draft, items });
+    const result = await saveQuote(quote.id, { ...draft, items, panoramic: { ...draft.panoramic, viewport: viewport.current } });
     setWriting(false);
     if (result.quote) {
       const saved = result.quote;
       setDraft((current) => current === draft ? saved : current);
-      setFeedback({ message: "Planejamento salvo neste navegador.", error: false });
+      setFeedback({ message: "Planejamento salvo na clínica.", error: false });
     } else {
       setFeedback({ message: result.error, error: true });
     }
@@ -91,7 +94,8 @@ function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
     const fields = new FormData(event.currentTarget);
     const items = [...draft.items].sort((a, b) => a.phase - b.phase);
     setWriting(true);
-    const result = await approveQuote(quote.id, { ...draft, items }, Number(fields.get("count")), String(fields.get("dueDate")));
+    const result = await approveQuote(quote.id, { ...draft, items, panoramic: { ...draft.panoramic, viewport: viewport.current } },
+      Number(fields.get("count")), String(fields.get("dueDate")));
     setWriting(false);
     if (!result.quote) {
       setApprovalError(result.error);
@@ -104,6 +108,7 @@ function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
 
   return (
     <article className="quote-print space-y-5">
+      {academic && <span aria-hidden="true" className="pointer-events-none fixed top-1/2 left-1/2 z-20 hidden -translate-x-1/2 -translate-y-1/2 -rotate-20 whitespace-nowrap text-5xl font-semibold text-slate-500/25 print:block">USO ACADÊMICO</span>}
       <div className="hidden print:flex print:items-center print:gap-2 print:border-b print:border-card-border print:pb-3">
         <BrandEmblem />
         <p className="font-semibold">OdontoBrain <span className="font-normal text-slate-600">· {data.clinic.name}</span></p>
@@ -121,12 +126,12 @@ function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
             <ArrowLeft size={17} strokeWidth={1.75} aria-hidden="true" /> Orçamentos
           </Link>
           <button type="button" className="button-secondary" onClick={() => window.print()}>
-            <Printer size={17} strokeWidth={1.75} aria-hidden="true" /> Imprimir / PDF Comercial
+            <Printer size={17} strokeWidth={1.75} aria-hidden="true" /> {academic ? "Imprimir / PDF Acadêmico" : "Imprimir / PDF Comercial"}
           </button>
         </div>
       </div>
 
-      <div className="surface-card flex flex-wrap items-end gap-4 rounded-lg px-4 py-3 sm:px-5 print:hidden">
+      {!academic && <div className="surface-card flex flex-wrap items-end gap-4 rounded-lg px-4 py-3 sm:px-5 print:hidden">
         {approved ? (
           <p className="rounded-md bg-teal-50 px-2.5 py-1.5 text-sm font-semibold text-teal-900">Aprovado</p>
         ) : (
@@ -148,18 +153,18 @@ function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
             {installmentCount ? `Ver ${installmentCount} ${installmentCount === 1 ? "parcela" : "parcelas"} em Recebíveis` : "Ver Recebíveis"}
           </Link>
         )}
-      </div>
+      </div>}
 
-      <PanoramicCanvas value={draft.panoramic} onChange={(panoramic) => edit({ panoramic })} />
-      <TreatmentPlan items={visibleItems} locked={approved} catalog={data.procedures} discountRate={data.clinic.pricing.discountRate} onChange={(items) => edit({ items })} />
+      <PanoramicCanvas value={draft.panoramic} onChange={(panoramic) => edit({ panoramic })} onViewportChange={rememberViewport} />
+      <TreatmentPlan items={visibleItems} locked={approved} showValues={!academic} catalog={academic ? [] : data.procedures} discountRate={data.clinic.pricing.discountRate} onChange={(items) => edit({ items })} />
 
       <footer className="surface-card quote-total flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3.5 sm:px-5">
-        <p className="text-sm text-slate-600">
+        {!academic && <p className="text-sm text-slate-600">
           Valor Total <strong className="ml-2 whitespace-nowrap text-lg text-slate-900 tabular-nums">{money(total)}</strong>
-        </p>
+        </p>}
         <div className="flex flex-wrap gap-2 print:hidden">
           <button type="button" className="button-secondary disabled:opacity-50" disabled={writing} onClick={save}><Save size={17} strokeWidth={1.75} aria-hidden="true" /> Salvar Planejamento</button>
-          {!approved && <button type="button" className="button-primary disabled:cursor-not-allowed disabled:opacity-50" disabled={writing || draft.status === "lost"} onClick={() => {
+          {!academic && !approved && <button type="button" className="button-primary disabled:cursor-not-allowed disabled:opacity-50" disabled={writing || draft.status === "lost"} onClick={() => {
             setApprovalError("");
             approval.current?.showModal();
           }}><Check size={18} strokeWidth={1.75} aria-hidden="true" /> Aprovar Orçamento</button>}
@@ -167,7 +172,7 @@ function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
       </footer>
       {feedback && <p role={feedback.error ? "alert" : "status"} className={`rounded-lg border px-4 py-2.5 text-sm print:hidden ${feedback.error ? "border-red-200 bg-red-50 text-red-800" : "border-teal-200 bg-teal-50 text-teal-900"}`}>{feedback.message}</p>}
 
-      <dialog ref={approval} className="demo-dialog print:hidden" aria-labelledby="approval-title">
+      {!academic && <dialog ref={approval} className="demo-dialog print:hidden" aria-labelledby="approval-title">
         <div className="flex items-center justify-between border-b border-card-border px-5 py-4">
           <h2 id="approval-title" className="text-lg font-semibold">Aprovar Orçamento</h2>
           <button type="button" aria-label="Fechar" className="rounded-lg p-1.5 hover:bg-slate-100" onClick={() => approval.current?.close()}><X size={19} strokeWidth={1.75} aria-hidden="true" /></button>
@@ -184,7 +189,7 @@ function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
             <button type="submit" className="button-primary disabled:opacity-50" disabled={writing}>Aprovar e gerar parcelas</button>
           </div>
         </form>
-      </dialog>
+      </dialog>}
     </article>
   );
 }
