@@ -7,7 +7,8 @@ import type { ClinicProfile } from "@/lib/clinic-access";
 export const ClinicSessionContext = createContext<ClinicSession | null>(null);
 
 export function clinicProfileFor(session: ClinicSession): ClinicProfile {
-  return session.memberRole === "assistant" ? { role: "assistant" } : { role: "doctor", doctorId: session.userId };
+  const role = session.memberRole === "assistant" || session.memberRole === "secretary" ? session.memberRole : "doctor";
+  return { role, userId: session.userId };
 }
 
 export function useClinicSession() {

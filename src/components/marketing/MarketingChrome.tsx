@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { BrandEmblem } from "@/components/layout/BrandEmblem";
 
 const sections = [
@@ -19,6 +20,7 @@ export function MarketingNav() {
       <div className="mk-navigation-actions">
         <Link href="/login">Entrar</Link>
         <Link href="/cadastro" className="mk-button mk-button-light">Começar agora</Link>
+        <ThemeToggle className="mk-theme-toggle" />
       </div>
     </header>
   );

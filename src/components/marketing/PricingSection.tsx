@@ -25,7 +25,6 @@ const plans: readonly Plan[] = [
     action: "Começar como estudante",
     features: [
       "Estúdio de panorâmica com zoom e peças",
-      "Odontograma interativo",
       "Prontuário de casos acadêmicos",
       "Simulador básico de hora clínica",
       "Orçamentos em PDF (marca d’água acadêmica)",

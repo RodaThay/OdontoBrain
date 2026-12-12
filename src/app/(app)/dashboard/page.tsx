@@ -8,9 +8,10 @@ import { NewAppointment } from "@/components/dashboard/NewAppointment";
 import { DemoLoading } from "@/components/ui/DemoLoading";
 import { clinicDate, formatDate, money, shiftDate } from "@/lib/demo-format";
 import { quoteTotal } from "@/lib/quotes";
-import type { AppointmentStatus, DemoData } from "@/store/demo-data";
+import { appointmentStatuses, type AppointmentStatus, DemoData } from "@/store/demo-data";
 import { useOdontoBrain } from "@/store/odontobrain-context";
 import { useClinicRole, useClinicSession } from "@/store/clinic-profile";
+import { canEditAgenda } from "@/lib/clinic-access";
 import { hasFeature } from "@/lib/plans";
 
 function Metric({ title, value, icon: Icon, children }: { title: string; value: ReactNode; icon: LucideIcon; children: ReactNode }) {
@@ -55,14 +56,16 @@ export default function DashboardPage() {
 function Dashboard({ data }: { data: DemoData }) {
   const { updateAppointmentStatus } = useOdontoBrain();
   const { isDoctor: clinical } = useClinicRole();
-  const { plan } = useClinicSession();
+  const session = useClinicSession();
+  const { plan } = session;
+  const editable = canEditAgenda(session);
   const isDoctor = clinical && hasFeature(plan, "receivables");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const today = clinicDate();
   const tomorrow = shiftDate(today, 1);
   const { appointments, clinic, dentists, financialEntries, patients, procedures, quotes } = data;
-  const people = new Map(patients.map((patient) => [patient.id, patient.name]));
+  const people = new Map([...Object.entries(data.agendaPatientNames ?? {}), ...patients.map((patient) => [patient.id, patient.name] as const)]);
   const professionals = new Map(dentists.map((dentist) => [dentist.id, dentist.name]));
   const treatments = new Map(procedures.map((procedure) => [procedure.id, procedure.name]));
   const byTime = (a: { time: string }, b: { time: string }) => a.time.localeCompare(b.time);
@@ -96,7 +99,7 @@ function Dashboard({ data }: { data: DemoData }) {
             <time dateTime={today}>{formatDate(today, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</time>
           </p>
         </div>
-        <NewAppointment data={data} today={today} onCreated={(date) => setNotice(`Consulta agendada para ${formatDate(date, { day: "2-digit", month: "2-digit" })}.`)} />
+        {editable && <NewAppointment data={data} today={today} onCreated={(date) => setNotice(`Consulta agendada para ${formatDate(date, { day: "2-digit", month: "2-digit" })}.`)} />}
       </div>
 
       {notice && (
@@ -142,7 +145,7 @@ function Dashboard({ data }: { data: DemoData }) {
                         <td className="font-semibold whitespace-nowrap"><time className="tabular-nums">{item.time}</time></td>
                         <td><span className="block font-medium">{people.get(item.patientId)}</span><span className="text-xs text-slate-600">{treatments.get(item.procedureId) ?? item.procedureName}</span></td>
                         <td className="text-xs text-slate-600">{professionals.get(item.dentistId)}</td>
-                        <td><AppointmentStatusSelect appointment={item} patient={people.get(item.patientId) ?? "paciente"} onChange={(status) => changeStatus(item.id, status)} /></td>
+                        <td>{editable ? <AppointmentStatusSelect appointment={item} patient={people.get(item.patientId) ?? "paciente"} onChange={(status) => changeStatus(item.id, status)} /> : appointmentStatuses[item.status]}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -165,8 +168,7 @@ function Dashboard({ data }: { data: DemoData }) {
                         <p className="text-xs text-slate-600">{treatments.get(item.procedureId) ?? item.procedureName}</p>
                       </div>
                     </div>
-                    {item.status === "confirmed" ? <span className="text-xs font-semibold text-teal-800">Confirmada</span> : (
-                      <button type="button" aria-label={`Confirmar consulta de ${people.get(item.patientId)}`} className="rounded-md border border-card-border px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50" onClick={() => changeStatus(item.id, "confirmed")}>Confirmar</button>
+                    {item.status === "confirmed" ? <span className="text-xs font-semibold text-teal-800">Confirmada</span> : editable && ( <button type="button" aria-label={`Confirmar consulta de ${people.get(item.patientId)}`} className="rounded-md border border-card-border px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50" onClick={() => changeStatus(item.id, "confirmed")}>Confirmar</button>
                     )}
                   </li>
                 ))}

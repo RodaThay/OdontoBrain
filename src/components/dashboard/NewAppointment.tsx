@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomSelect, SelectOption } from "@/components/ui/CustomSelect";
 import { CalendarField } from "@/components/ui/CalendarField";
 import { Plus, X } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
@@ -68,21 +69,21 @@ export function NewAppointment({ data, today, initialDate = today, initialDentis
         <form ref={form} onSubmit={submit} className="grid grid-cols-2 gap-4 p-5 sm:p-6">
           <label className="form-label col-span-2">
             Paciente
-            <select name="patient" className="field" required>
-              {data.patients.map((patient) => <option key={patient.id} value={patient.id}>{patient.name}</option>)}
-            </select>
+            <CustomSelect name="patient" className="" required>
+              {data.patients.map((patient) => <SelectOption key={patient.id} value={patient.id}>{patient.name}</SelectOption>)}
+            </CustomSelect>
           </label>
           <label className="form-label col-span-2 sm:col-span-1">
             Profissional
-            <select name="dentist" defaultValue={defaultDentist} className="field" required>
-              {dentists.map((dentist) => <option key={dentist.id} value={dentist.id}>{dentist.name}</option>)}
-            </select>
+            <CustomSelect name="dentist" defaultValue={defaultDentist} className="" required>
+              {dentists.map((dentist) => <SelectOption key={dentist.id} value={dentist.id}>{dentist.name}</SelectOption>)}
+            </CustomSelect>
           </label>
           <label className="form-label col-span-2 sm:col-span-1">
             Procedimento
-            <select name="procedure" className="field" value={procedureId} onChange={(event) => setProcedureId(event.target.value)} required>
-              {data.procedures.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
+            <CustomSelect name="procedure" className="" value={procedureId} onValueChange={(value) => setProcedureId(value)} required>
+              {data.procedures.map((item) => <SelectOption key={item.id} value={item.id}>{item.name}</SelectOption>)}
+            </CustomSelect>
           </label>
           <label className="form-label col-span-2 sm:col-span-1">
             Data
@@ -98,11 +99,11 @@ export function NewAppointment({ data, today, initialDate = today, initialDentis
           </label>
           <label className="form-label">
             Cadeira
-            <select name="chair" className="field" required>
+            <CustomSelect name="chair" className="" required>
               {Array.from({ length: data.clinic.chairs }, (_, index) => (
-                <option key={index + 1} value={index + 1}>Cadeira {index + 1}</option>
+                <SelectOption key={index + 1} value={index + 1}>Cadeira {index + 1}</SelectOption>
               ))}
-            </select>
+            </CustomSelect>
           </label>
           {error && <p role="alert" className="col-span-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
           <div className="col-span-2 flex flex-wrap justify-end gap-2 pt-2">

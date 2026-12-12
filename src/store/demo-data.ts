@@ -86,6 +86,8 @@ export type FinancialEntry = {
   dueOn: string;
   status: "received" | "open" | "denied";
   payer?: string;
+  categoryLabel?: string;
+  importRef?: string;
   quoteId?: string;
   installmentNumber?: number;
   installmentCount?: number;
@@ -102,15 +104,16 @@ export type FinancialEntry = {
 };
 
 export type CashCategory = "otherIncome" | "tax" | "card" | "supplies" | "lab" | "fixed" | "otherExpense";
-export type CashEntry = { id: string; date: string; description: string; category: CashCategory; amount: number };
+export type CashEntry = { id: string; date: string; description: string; category: CashCategory; amount: number; status?: "open" | "received"; dueOn?: string; categoryLabel?: string; importRef?: string };
 export type Dentist = { id: string; name: string; commission: number; cro: string; email?: string; specialty?: string; room?: string; inactive?: boolean };
-export type ToothCondition = "healthy" | "caries" | "restoration" | "missing" | "implant";
 export type Patient = {
   id: string; name: string; phone: string; code: string; birthDate?: string; lastCleaningDate?: string;
-  whatsappOptIn?: boolean; notes?: string; odontogram?: Record<string, ToothCondition>;
+  whatsappOptIn?: boolean; notes?: string;
 };
 export const labStatusLabels = { inProgress: "Em andamento", late: "Atrasado", received: "Recebido", delivered: "Entregue" };
 export type LabStatus = keyof typeof labStatusLabels;
+
+export type ImportedDocument = { id: string; name: string; content?: string; path?: string; bytes?: number };
 
 export type DemoData = {
   clinic: Clinic;
@@ -123,10 +126,12 @@ export type DemoData = {
   patients: Patient[];
   procedures: Procedure[];
   appointments: Appointment[];
+  agendaPatientNames?: Record<string, string>;
   quotes: Quote[];
   financialEntries: FinancialEntry[];
   cashEntries: CashEntry[];
   cashExclusions?: Record<string, ReceiptMovement[]>;
+  importedDocuments?: ImportedDocument[];
   documentDrafts?: Record<string, DocumentDraft>;
   inventory: InventoryItem[];
   inventoryMovements?: InventoryMovement[];
@@ -136,6 +141,8 @@ export type DemoData = {
     laboratory: string;
     description: string;
     dueOn: string;
+    sentOn?: string;
+    amount?: number;
     status: LabStatus;
   }[];
 };

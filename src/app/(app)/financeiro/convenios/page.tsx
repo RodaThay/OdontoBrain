@@ -1,5 +1,7 @@
 "use client";
 
+import { DataImporterModal } from "@/components/ui/DataImporterModal";
+import { CustomSelect, SelectOption } from "@/components/ui/CustomSelect";
 import { CalendarField } from "@/components/ui/CalendarField";
 import { Handshake, Plus } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
@@ -60,7 +62,7 @@ export default function InsurancePage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3"><h1>Convênios &amp; Glosas</h1><button type="button" className="button-primary" onClick={() => open("new")}><Plus size={17} strokeWidth={1.75} /> Nova Guia</button></div>
+      <div className="flex flex-wrap items-start justify-between gap-3"><h1>Convênios &amp; Glosas</h1><div className="flex flex-wrap gap-2"><DataImporterModal kind="insurance" /><button type="button" className="button-primary" onClick={() => open("new")}><Plus size={17} strokeWidth={1.75} /> Nova Guia</button></div></div>
       <div className="grid gap-3 sm:grid-cols-3">
         <MetricCard label="Guias em aberto" icon={Handshake} value={guides.filter(({ status }) => status === "open").length} />
         <MetricCard label="Valor em glosa" icon={Handshake} tone="danger" value={money(sumMoney(denied.map(({ amount }) => amount)))} detail={`${denied.length} guia(s) glosada(s)`} />
@@ -70,9 +72,9 @@ export default function InsurancePage() {
       <section className="surface-card overflow-hidden rounded-lg">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
           <h2 className="font-semibold">Guias e conciliação</h2>
-          <select aria-label="Status das guias" className="field w-auto" value={filter} onChange={(event) => setFilter(event.target.value)}>
-            <option value="">Todos os status</option><option value="open">Em aberto</option><option value="denied">Glosa</option><option value="received">Recebida</option><option value="recovered">Recuperada</option>
-          </select>
+          <CustomSelect aria-label="Status das guias" className=" w-auto" value={filter} onValueChange={(value) => setFilter(value)}>
+            <SelectOption value="">Todos os status</SelectOption><SelectOption value="open">Em aberto</SelectOption><SelectOption value="denied">Glosa</SelectOption><SelectOption value="received">Recebida</SelectOption><SelectOption value="recovered">Recuperada</SelectOption>
+          </CustomSelect>
         </div>
         {rows.length ? <div className="overflow-x-auto">
           <table className="data-table min-w-[51rem] border-t border-card-border">
@@ -105,13 +107,13 @@ export default function InsurancePage() {
               <label className="form-label">Número da guia<input name="number" required maxLength={42} className="field" /></label>
               <label className="form-label">Operadora<input name="payer" required maxLength={60} className="field" /></label>
             </div>
-            <label className="form-label">Paciente<select required name="patient" className="field">{data.patients.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>
-            <label className="form-label">Dentista<select required name="dentist" className="field">{data.dentists.filter(({ inactive }) => !inactive).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>
+            <label className="form-label">Paciente<CustomSelect required name="patient" className="">{data.patients.map(({ id, name }) => <SelectOption key={id} value={id}>{name}</SelectOption>)}</CustomSelect></label>
+            <label className="form-label">Dentista<CustomSelect required name="dentist" className="">{data.dentists.filter(({ inactive }) => !inactive).map(({ id, name }) => <SelectOption key={id} value={id}>{name}</SelectOption>)}</CustomSelect></label>
             <div className="grid grid-cols-2 gap-3">
               <label className="form-label">Vencimento<CalendarField name="due" required defaultValue={today} className="field"  /></label>
               <label className="form-label">Valor (R$)<input name="amount" required type="number" min=".01" step=".01" className="field" /></label>
             </div>
-            <label className="form-label">Status<select className="field" value={createDenied ? "denied" : "open"} onChange={(event) => setCreateDenied(event.target.value === "denied")}><option value="open">Em aberto</option><option value="denied">Glosa</option></select></label>
+            <label className="form-label">Status<CustomSelect className="" value={createDenied ? "denied" : "open"} onValueChange={(value) => setCreateDenied(value === "denied")}><SelectOption value="open">Em aberto</SelectOption><SelectOption value="denied">Glosa</SelectOption></CustomSelect></label>
             {createDenied && <label className="form-label">Motivo da glosa<textarea name="reason" required maxLength={300} className="field" /></label>}
           </> : <>
             <p className="text-sm text-slate-600">{selected?.guide} · <strong className="tabular-nums">{money(selected?.amount ?? 0)}</strong>{action === "recovery" ? " · Recuperação integral da guia" : ""}</p>

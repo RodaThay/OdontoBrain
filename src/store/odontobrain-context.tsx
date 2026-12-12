@@ -6,17 +6,26 @@ import { clinicDate, timeInMinutes, validDate } from "@/lib/demo-format";
 import { installmentDueDate, newPanoramicPlan, quoteTotal } from "@/lib/quotes";
 import type { DocumentDraft } from "@/lib/signatures";
 import { rateLabels, type FixedCost, type PricingParameter } from "@/lib/calculations/pricing";
-import { hasFeature, type PlanFeature } from "@/lib/plans";
+import { canEditAgenda, canUseFeature, type StaffPermissions } from "@/lib/clinic-access";
+import type { PlanFeature } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/client";
 import type { MemberRole } from "@/types/database";
-import { type Appointment, type AppointmentStatus, type CashEntry, type DemoData, type FinancialEntry, type LabStatus, type Patient, type Procedure, type Quote, type ToothCondition } from "./demo-data";
+import { type Appointment, type AppointmentStatus, type CashEntry, type DemoData, type FinancialEntry, type LabStatus, type ImportedDocument, type Patient, type Procedure, type Quote } from "./demo-data";
 import { addMessage, clinicAddress, markMessagesRead, uniqueId, type ReceiptMovement, type RecipientId } from "./clinic-collaboration";
 import { ClinicSessionContext, clinicProfileFor } from "./clinic-profile";
 import { editStockMovementDate, registerStockMovement, saveStockItem, type StockItemInput, type StockMovementInput } from "./inventory";
 import { addCash, addGuide, addLabJob, changeLabStatus, editSettings, reconcileGuide, removeProcedure, saveFixedCost, saveProcedure, settle, storeDocumentDraft, type ClinicSettings, type GuideDetails, type Payment } from "./operations";
+import { demoFixedCosts } from "./pricing-seed";
+import { hasSchedulingConflict, prepareImport } from "./import-data";
+import { maxImportRows, importDefinitions, type ImportKind, type ImportRow } from "@/lib/data-import";
 import { loadWorkspace, saveWorkspace } from "./supabase-workspace";
 
-const emptySnapshot = { data: null, error: null } as { data: DemoData | null; error: string | null };
+const documentMimeTypes: Record<string, string> = {
+  pdf: "application/pdf", doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  txt: "text/plain", md: "text/markdown", odt: "application/vnd.oasis.opendocument.text", rtf: "application/rtf",
+};
+
+const emptySnapshot = { data: null, error: null, session: null } as { data: DemoData | null; error: string | null; session: ClinicSession | null };
 
 function createWorkspaceStore(session: ClinicSession) {
   const listeners = new Set<() => void>();
@@ -24,10 +33,10 @@ function createWorkspaceStore(session: ClinicSession) {
   let workspace: Awaited<ReturnType<typeof loadWorkspace>> | undefined;
   let client: ReturnType<typeof createClient> | undefined;
   let channel: BroadcastChannel | undefined;
+  let poll: number | undefined;
   let queue: Promise<unknown> = Promise.resolve();
   const getClient = () => client ??= createClient();
-  const profile = clinicProfileFor(session);
-  const role = profile.role;
+  const currentProfile = () => clinicProfileFor(workspace?.session ?? session);
 
   function enqueue<T>(work: () => Promise<T>) {
     const result = queue.then(work);
@@ -42,14 +51,27 @@ function createWorkspaceStore(session: ClinicSession) {
 
   async function reload() {
     workspace = await loadWorkspace(getClient(), session);
-    publish({ data: workspace.data, error: null });
+    publish({ data: workspace.data, error: null, session: workspace.session });
   }
 
   function refresh() {
     void enqueue(reload).catch(() => {
       workspace = undefined;
-      publish({ data: null, error: "Não foi possível carregar os dados da clínica." });
+      publish({ data: null, error: "Não foi possível carregar os dados da clínica.", session: null });
     });
+  }
+
+  function checkForChanges() {
+    if (!workspace) return;
+    void enqueue(async () => {
+      const { data, error } = await getClient().from("clinics").select("workspace_version").eq("id", session.clinicId).single();
+      if (error?.code === "PGRST116") {
+        workspace = undefined;
+        publish({ data: null, session: null, error: "O acesso à clínica foi encerrado." });
+      } else if (!error && workspace?.version !== data.workspace_version) {
+        await reload();
+      }
+    }).catch(() => undefined);
   }
 
   function subscribe(listener: () => void) {
@@ -60,6 +82,7 @@ function createWorkspaceStore(session: ClinicSession) {
         channel.onmessage = refresh;
       }
       window.addEventListener("focus", refresh);
+      poll = window.setInterval(checkForChanges, 4000);
       refresh();
     }
     return () => {
@@ -68,6 +91,7 @@ function createWorkspaceStore(session: ClinicSession) {
         channel?.close();
         channel = undefined;
         window.removeEventListener("focus", refresh);
+        window.clearInterval(poll);
       }
     };
   }
@@ -75,15 +99,14 @@ function createWorkspaceStore(session: ClinicSession) {
   async function persist(data: DemoData) {
     if (!workspace) throw new Error("Dados indisponíveis.");
     workspace = await saveWorkspace(getClient(), workspace, data, session);
-    publish({ data: workspace.data, error: null });
+    publish({ data: workspace.data, error: null, session: workspace.session });
     channel?.postMessage(workspace.version);
     return workspace.data;
   }
 
   function allowed(feature: PlanFeature) {
-    return hasFeature(session.plan, feature)
-      && (role !== "assistant" || feature === "stock" || feature === "whatsapp")
-      && (feature !== "team" || session.memberRole === "owner");
+    const currentSession = workspace?.session ?? session;
+    return feature === "agenda" ? canEditAgenda(currentSession) : canUseFeature(currentSession, feature);
   }
 
   async function writeError(error: unknown) {
@@ -107,9 +130,9 @@ function createWorkspaceStore(session: ClinicSession) {
     const otherAlerts = (data.receptionAlerts ?? []).filter((alert) => alert.appointmentId !== id);
     const doctorId = destination ?? appointment.dentistId;
     const receptionAlerts = status === "waiting"
-      ? [...otherAlerts, { id: uniqueId(), appointmentId: id, doctorId, sentAt: new Date().toISOString() }]
+      ? [...otherAlerts, { id: uniqueId(), appointmentId: id, doctorId, sender: clinicAddress(currentProfile()), sentAt: new Date().toISOString() }]
       : otherAlerts;
-    return allowed("whatsapp") ? { ...data, appointments, receptionAlerts } : { ...data, appointments };
+    return allowed("communication") ? { ...data, appointments, receptionAlerts } : { ...data, appointments };
   }
 
   function updateAppointmentStatus(id: string, status: AppointmentStatus) {
@@ -118,13 +141,14 @@ function createWorkspaceStore(session: ClinicSession) {
 
   function sendReceptionAlert(appointmentId: string, doctorId: string) {
     return commitOperation((data) => {
+      if (!allowed("agenda")) return "Seu perfil não pode alterar a agenda.";
       const appointment = data.appointments.find(({ id }) => id === appointmentId);
       if (!appointment || appointment.date !== clinicDate() || !["scheduled", "confirmed", "waiting"].includes(appointment.status)) {
         return "Selecione uma consulta de hoje que esteja aguardando atendimento.";
       }
       if (!data.dentists.some(({ id, inactive }) => id === doctorId && !inactive)) return "Selecione um doutor ativo.";
       return updateStatus(data, appointmentId, "waiting", doctorId);
-    }, "whatsapp");
+    }, "communication");
   }
 
   function resolveAlert(id: string, start: boolean) {
@@ -132,25 +156,14 @@ function createWorkspaceStore(session: ClinicSession) {
       const alert = data.receptionAlerts?.find((item) => item.id === id);
       const appointment = data.appointments.find(({ id }) => id === alert?.appointmentId);
       if (!alert || !appointment || appointment.status !== "waiting") return data;
-      if (clinicAddress(data, profile) !== `doctor:${alert.doctorId ?? appointment.dentistId}`) return "Este aviso pertence a outro profissional.";
+      if (clinicAddress(currentProfile()) !== `doctor:${alert.doctorId ?? appointment.dentistId}`) return "Este aviso pertence a outro profissional.";
+      if (start && !allowed("agenda")) return "Seu perfil não pode alterar a agenda.";
       if (start) return updateStatus(data, alert.appointmentId, "inProgress");
       return { ...data, receptionAlerts: data.receptionAlerts?.map((item) => item.id === id ? { ...item, acknowledged: true } : item) };
-    }, "whatsapp");
+    }, "communication");
   }
 
   type NewAppointment = Omit<Appointment, "id" | "status">;
-
-  function hasSchedulingConflict(candidate: NewAppointment & { id?: string }, appointments: Appointment[]) {
-    const start = timeInMinutes(candidate.time);
-    const end = start + candidate.duration;
-
-    return appointments.some((item) => {
-      if (candidate.id === item.id || item.date !== candidate.date || item.status === "canceled" || item.status === "noShow") return false;
-      if (item.chair !== candidate.chair && item.dentistId !== candidate.dentistId && item.patientId !== candidate.patientId) return false;
-      const itemStart = timeInMinutes(item.time);
-      return start < itemStart + item.duration && itemStart < end;
-    });
-  }
 
   function addAppointment(candidate: NewAppointment) {
     return commitOperation((data) => {
@@ -249,9 +262,9 @@ function createWorkspaceStore(session: ClinicSession) {
     return { quote: saved.quotes.find((item) => item.id === id) ?? quote };
   }
 
-  function writeQuote(feature: PlanFeature, write: (data: DemoData) => Promise<QuoteResult>): Promise<QuoteResult> {
+  function writeQuote(feature: PlanFeature, write: (data: DemoData) => Promise<QuoteResult>, create = false): Promise<QuoteResult> {
     return enqueue(async (): Promise<QuoteResult> => {
-      if (!allowed(feature) || role !== "doctor") return { error: "Seu perfil ou plano não permite esta operação." };
+      if (!allowed(feature) || (!create && currentProfile().role !== "doctor")) return { error: "Seu perfil ou plano não permite esta operação." };
       if (!workspace) return { error: "Dados da clínica indisponíveis." };
       try { return await write(workspace.data); }
       catch (error) { return { error: await writeError(error) }; }
@@ -259,7 +272,7 @@ function createWorkspaceStore(session: ClinicSession) {
   }
 
   const quoteCommands = {
-    createQuote: (details: NewQuote) => writeQuote("studio", (data) => createQuote(data, details)),
+    createQuote: (details: NewQuote) => writeQuote("studio", (data) => createQuote(data, details), true),
     saveQuote: (id: string, draft: QuoteDraft) => writeQuote("studio", (data) => saveQuote(data, id, draft)),
     approveQuote: (id: string, draft: QuoteDraft, count: number, firstDueOn: string) =>
       writeQuote("commercial", (data) => approveQuote(data, id, draft, count, firstDueOn)),
@@ -278,12 +291,12 @@ function createWorkspaceStore(session: ClinicSession) {
     });
   }
 
-  function editMember(member_id: string, member?: { name: string; specialty: string; room: string; commission: number }) {
+  function editMember(member_id: string, member?: { name: string; specialty: string; room: string; commission: number; permissions?: StaffPermissions; role?: "assistant" | "secretary" }) {
     return enqueue(async () => {
       if (!allowed("team")) return "Equipe indisponível para este perfil.";
       const { error } = await getClient().rpc("edit_clinic_member", {
         member_id, display_name: member?.name ?? "", specialty_name: member?.specialty ?? "",
-        room_name: member?.room ?? "", share: member?.commission ?? 0, deactivate: !member,
+        room_name: member?.room ?? "", share: member?.commission ?? 0, deactivate: !member, access_patch: member?.permissions, new_role: member?.role,
       });
       if (error) return writeError(error);
       await reload().catch(() => undefined);
@@ -293,34 +306,78 @@ function createWorkspaceStore(session: ClinicSession) {
   }
 
   const operations = {
-    createPatient: (patient: Omit<Patient, "id" | "code">) => commitOperation((data) => {
+    importRows: (kind: ImportKind, rows: ImportRow[]) => commitOperation((data) => {
+      if (!rows.length || rows.length > maxImportRows) return "Selecione um lote válido.";
+      if (kind === "receivables" && currentProfile().role !== "doctor") return "Seu perfil pode dar baixa em recebíveis existentes.";
+      const prepared = prepareImport(kind, rows, data, currentProfile().role === "doctor", (workspace?.session ?? session).plan === "estudante");
+      const first = prepared.errors[0];
+      return first ? "Linha " + first.row + " · " + first.message : prepared.next;
+    }, importDefinitions[kind].feature),
+    importRadiographs: (images: { id: string; dataUrl: string }[]) => commitOperation((data) => {
+      if (currentProfile().role !== "doctor" || !images.length || images.length > 20) return "Importação indisponível para este perfil ou lote.";
+      const index = new Map(images.map(({ id, dataUrl }) => [id, dataUrl]));
+      if (index.size !== images.length || images.some(({ id }) => !data.quotes.some((quote) => quote.id === id && !quote.panoramic.source))) return "Vincule cada imagem a um orçamento sem radiografia.";
+      return { ...data, quotes: data.quotes.map((quote) => index.has(quote.id) ? { ...quote, panoramic: { ...quote.panoramic, source: { kind: "image", dataUrl: index.get(quote.id)! } } } : quote) };
+    }, "studio"),
+    importDocumentFiles: (files: File[]) => enqueue(async () => {
+      if (!allowed("documents") || !workspace || !files.length || files.length > 20) return "Importação indisponível para este perfil ou lote.";
+      const client = getClient();
+      const storage = client.storage.from("clinic-documents");
+      const imported: ImportedDocument[] = [];
+      const attempted: string[] = [];
+      let saving = false;
+      try {
+        for (const file of files) {
+          const extension = file.name.split(".").at(-1)?.toLowerCase() ?? "";
+          if (!Object.hasOwn(documentMimeTypes, extension) || !file.size || file.size > 8 * 1024 * 1024) throw new Error("Arquivo inválido.");
+          const id = crypto.randomUUID();
+          const path = session.clinicId + "/" + id;
+          attempted.push(path);
+          const { error } = await storage.upload(path, file, { contentType: documentMimeTypes[extension] });
+          if (error) throw error;
+          imported.push({ id, name: file.name.slice(0, 160), path, bytes: file.size });
+        }
+        saving = true;
+        await persist({ ...workspace.data, importedDocuments: [...(workspace.data.importedDocuments ?? []), ...imported] });
+        return null;
+      } catch (error) {
+        if (!saving || (error as { code?: string } | null)?.code) await storage.remove(attempted).catch(() => undefined);
+        return writeError(error);
+      }
+    }),
+    savePatient: (patient: Omit<Patient, "id" | "code">, patientId?: string) => commitOperation((data) => {
       if (!patient.name.trim() || (patient.birthDate && !validDate(patient.birthDate)) ||
         (patient.lastCleaningDate && !validDate(patient.lastCleaningDate))) return "Informe um nome e datas válidas.";
+      const updated = { ...patient, name: patient.name.trim() };
+      if (patientId) {
+        if (!data.patients.some(({ id }) => id === patientId)) return "Paciente não encontrado.";
+        return { ...data, patients: data.patients.map((existing) => existing.id === patientId ? { ...existing, ...updated } : existing) };
+      }
       const id = crypto.randomUUID();
       return { ...data, patients: [...data.patients, { ...patient, name: patient.name.trim(), id, code: `PAC-${id.slice(0, 8).toUpperCase()}` }] };
     }, "patients"),
-    setToothCondition: (patientId: string, fdi: string, condition: ToothCondition) => commitOperation((data) => ({
-      ...data, patients: data.patients.map((patient) => patient.id === patientId
-        ? { ...patient, odontogram: { ...patient.odontogram, [fdi]: condition } } : patient),
-    }), "odontogram"),
     setPricingParameter: (key: PricingParameter, value: number) => commitOperation((data) => {
       const floor = key === "totalHours" ? 0.01 : 0;
-      const max = key === "totalHours" ? 37200 : key === "idleRate" || key === "discountRate" ? 99.99 : 100;
+      const max = key === "totalHours" ? 37200 : key === "idleRate" || key === "discountRate" || key === "targetMargin" ? 99.99 : 100;
       if (!Number.isFinite(value) || value < floor || value > max) return "Valor fora do intervalo permitido.";
       const { pricing } = data.clinic;
       const next = Object.hasOwn(rateLabels, key) ? { ...pricing, rates: { ...pricing.rates, [key]: value } } : { ...pricing, [key]: value };
       return { ...data, clinic: { ...data.clinic, pricing: next } };
     }, ["totalHours", "idleRate", "evaluationRate"].includes(key) ? "simulator" : "pricing"),
     savePricingCost: (cost: Omit<FixedCost, "id">, id?: string) => commitOperation((data) => saveFixedCost(data, cost, id), "simulator"),
+    deletePricingCost: (id: string) => commitOperation((data) => {
+      const fixedCosts = data.clinic.fixedCosts.filter((cost) => cost.id !== id);
+      return { ...data, clinic: { ...data.clinic, fixedCosts: fixedCosts.length ? fixedCosts : demoFixedCosts } };
+    }, "simulator"),
     savePricingProcedure: (procedure: Omit<Procedure, "id">, id?: string) => commitOperation((data) => saveProcedure(data, procedure, id), "pricing"),
-    updatePricingProcedure: (id: string, patch: Partial<Pick<Procedure, "desiredPrice" | "dentistPay">>) => commitOperation((data) => {
+    updatePricingProcedure: (id: string, patch: Partial<Pick<Procedure, "currentPrice" | "desiredPrice" | "dentistPay">>) => commitOperation((data) => {
       const procedure = data.procedures.find((item) => item.id === id);
       return procedure ? saveProcedure(data, { ...procedure, ...patch }, id) : "Procedimento não encontrado.";
     }, "pricing"),
     deleteProcedure: (id: string) => commitOperation((data) => removeProcedure(data, id), "pricing"),
     createLabJob: (job: Omit<DemoData["labJobs"][number], "id">) => commitOperation((data) => addLabJob(data, job), "laboratory"),
     saveMaterial: (item: StockItemInput, id?: string, openingQuantity?: number) => commitOperation((data) =>
-      saveStockItem(data, role === "doctor" ? item : { ...item, unitCost: undefined }, id, openingQuantity), "stock"),
+      saveStockItem(data, currentProfile().role === "doctor" ? item : { ...item, unitCost: undefined }, id, openingQuantity), "stock"),
     deleteMaterial: (id: string) => commitOperation((data) => ({ ...data, inventory: data.inventory.filter((item) => item.id !== id) }), "stock"),
     moveInventory: (id: string, movement: StockMovementInput) => commitOperation((data) => registerStockMovement(data, id, movement), "stock"),
     editInventoryMovementDate: (id: string, date: string) => commitOperation((data) => editStockMovementDate(data, id, date), "stock"),
@@ -343,13 +400,13 @@ function createWorkspaceStore(session: ClinicSession) {
     async generateInvite(invited_role: Exclude<MemberRole, "owner">) {
       if (!allowed("team") || (invited_role === "dentist" && session.plan !== "scale")) return { error: "Convite indisponível para este plano." };
       const { data, error } = await getClient().rpc("create_clinic_invite", { invited_role });
-      if (error) return { error: error.code === "23514" ? "O plano Pro permite até dois auxiliares ativos." : "Não foi possível gerar o convite." };
+      if (error) return { error: error.code === "23514" ? "O plano Pro permite até dois assentos para Secretárias e Assistentes ativos." : "Não foi possível gerar o convite." };
       return { token: data };
     },
     resolveAlert,
     sendReceptionAlert,
-    sendClinicMessage: (recipient: RecipientId, text: string) => commitOperation((data) => addMessage(data, profile, recipient, text), "whatsapp"),
-    readClinicMessages: (contact: RecipientId) => commitOperation((data) => markMessagesRead(data, profile, contact), "whatsapp"),
+    sendClinicMessage: (recipient: RecipientId, text: string) => commitOperation((data) => addMessage(data, currentProfile(), recipient, text), "communication"),
+    readClinicMessages: (contact: RecipientId) => commitOperation((data) => markMessagesRead(data, currentProfile(), contact), "communication"),
   };
 
   return { subscribe, refresh, getSnapshot: () => state, actions: { updateAppointmentStatus, addAppointment, ...quoteCommands, ...operations } };
@@ -365,7 +422,7 @@ export function OdontoBrainProvider({ session, children }: { session: ClinicSess
   const [store] = useState(() => createWorkspaceStore(session));
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, getServerSnapshot);
   return (
-    <ClinicSessionContext.Provider value={session}>
+    <ClinicSessionContext.Provider value={state.session ?? session}>
       <OdontoBrainContext.Provider value={{ ...state, ...store.actions, refresh: store.refresh }}>{children}</OdontoBrainContext.Provider>
     </ClinicSessionContext.Provider>
   );

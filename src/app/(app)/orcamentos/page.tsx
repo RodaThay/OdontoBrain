@@ -1,10 +1,13 @@
 "use client";
 
+import { DataImporterModal } from "@/components/ui/DataImporterModal";
+import { CustomSelect, SelectOption } from "@/components/ui/CustomSelect";
+import { canUseFeature } from "@/lib/clinic-access";
 import { CalendarField } from "@/components/ui/CalendarField";
 import { ArrowUpRight, CalendarClock, Plus, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DemoLoading } from "@/components/ui/DemoLoading";
 import { clinicDate, formatDate, money, shiftDate } from "@/lib/demo-format";
 import { quoteTotal } from "@/lib/quotes";
@@ -22,13 +25,23 @@ const stageDot: Record<QuoteStatus, string> = {
 
 export default function QuotesPage() {
   const { isDoctor } = useClinicRole();
-  const academic = useClinicSession().plan === "estudante";
+  const session = useClinicSession();
+  const academic = session.plan === "estudante";
+  const canCreate = canUseFeature(session, "studio");
   const { data, createQuote } = useOdontoBrain();
   const router = useRouter();
+  const requestedPatient = useSearchParams().get("paciente");
+  const patientId = data?.patients.find(({ id }) => id === requestedPatient)?.id;
+  const openedPatient = useRef<string | undefined>(undefined);
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const today = clinicDate();
+  useEffect(() => {
+    if (!patientId || openedPatient.current === patientId || !dialog.current) return;
+    openedPatient.current = patientId;
+    if (!dialog.current.open) dialog.current.showModal();
+  }, [patientId]);
   if (!data) return <DemoLoading title="Orçamentos & Raio-X" />;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -56,14 +69,15 @@ export default function QuotesPage() {
           <h1>Orçamentos &amp; Raio-X</h1>
           <p className="mt-1.5 text-sm text-slate-600">Planos de tratamento e acompanhamento comercial.</p>
         </div>
-        {isDoctor && <button type="button" className="button-primary disabled:opacity-50" disabled={!data.dentists.some(({ inactive }) => !inactive)} onClick={() => { setError(""); dialog.current?.showModal(); }}>
+        <div className="flex flex-wrap gap-2"><DataImporterModal kind="quotes" /><DataImporterModal kind="quotes" images label="Importar radiografias" />{canCreate && <button type="button" className="button-primary disabled:opacity-50" disabled={!data.dentists.some(({ inactive }) => !inactive)} onClick={() => { setError(""); dialog.current?.showModal(); }}>
           <Plus size={18} strokeWidth={1.75} aria-hidden="true" /> Novo Orçamento
-        </button>}
+        </button>}</div>
       </div>
 
+      {patientId && <Link href="/orcamentos" className="button-secondary">Ver todos os orçamentos</Link>}
       <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stages.map((stage) => {
-          const quotes = data.quotes.filter((quote) => quote.status === stage);
+          const quotes = data.quotes.filter((quote) => quote.status === stage && (!patientId || quote.patientId === patientId));
           return (
             <section key={stage} aria-labelledby={`stage-${stage}`} className="rounded-lg border border-card-border bg-slate-100/50 p-3">
               <div className="mb-3 flex items-center justify-between gap-2 px-1">
@@ -106,7 +120,7 @@ export default function QuotesPage() {
         })}
       </div>
 
-      {isDoctor && <dialog ref={dialog} className="demo-dialog" aria-labelledby="new-quote-title">
+      {canCreate && <dialog ref={dialog} className="demo-dialog" aria-labelledby="new-quote-title">
         <div className="flex items-center justify-between border-b border-card-border px-5 py-4">
           <h2 id="new-quote-title" className="text-lg font-semibold">Novo Orçamento</h2>
           <button type="button" className="rounded-lg p-1.5 hover:bg-slate-100" aria-label="Fechar" onClick={() => dialog.current?.close()}>
@@ -116,17 +130,17 @@ export default function QuotesPage() {
         <form onSubmit={submit} className="grid gap-4 p-5">
           <label className="form-label">
             Paciente
-            <select name="patient" className="field" required defaultValue="">
-              <option value="" disabled>Selecione o paciente</option>
-              {data.patients.map((patient) => <option key={patient.id} value={patient.id}>{patient.name}</option>)}
-            </select>
+            <CustomSelect key={patientId ?? "patient"} name="patient" aria-label="Paciente" className="" required defaultValue={patientId ?? ""}>
+              <SelectOption value="" disabled>Selecione o paciente</SelectOption>
+              {data.patients.map((patient) => <SelectOption key={patient.id} value={patient.id}>{patient.name}</SelectOption>)}
+            </CustomSelect>
           </label>
           <label className="form-label">
             Dentista responsável
-            <select name="dentist" className="field" required defaultValue="">
-              <option value="" disabled>Selecione o dentista</option>
-              {data.dentists.filter(({ inactive }) => !inactive).map((dentist) => <option key={dentist.id} value={dentist.id}>{dentist.name}</option>)}
-            </select>
+            <CustomSelect name="dentist" className="" required defaultValue="">
+              <SelectOption value="" disabled>Selecione o dentista</SelectOption>
+              {data.dentists.filter(({ inactive }) => !inactive).map((dentist) => <SelectOption key={dentist.id} value={dentist.id}>{dentist.name}</SelectOption>)}
+            </CustomSelect>
           </label>
           <label className="form-label">
             Data de follow-up

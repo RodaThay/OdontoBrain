@@ -1,5 +1,7 @@
 "use client";
 
+import { DataImporterModal } from "@/components/ui/DataImporterModal";
+import { CustomSelect, SelectOption } from "@/components/ui/CustomSelect";
 import { CalendarField } from "@/components/ui/CalendarField";
 import { CalendarClock, CircleAlert, WalletCards } from "lucide-react";
 import Link from "next/link";
@@ -57,7 +59,7 @@ export default function ReceivablesPage() {
 
   return (
     <div className="space-y-5">
-      <h1>Recebíveis</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h1>Recebíveis</h1><DataImporterModal kind="receivables" /></div>
       <div className="grid gap-3 sm:grid-cols-3">
         <MetricCard label="Total a Receber" value={money(sum(open))} icon={WalletCards} detail={`${open.length} lançamentos em aberto`} />
         <MetricCard label="Parcelas Vencidas" value={money(sum(overdue))} icon={CircleAlert} detail={`${overdue.length} em atraso`} tone="danger" />
@@ -68,9 +70,9 @@ export default function ReceivablesPage() {
       <section aria-label="Lista de cobrança" className="surface-card overflow-hidden rounded-lg">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
           <h2 className="font-semibold">Lista de cobrança</h2>
-          <select className="field w-auto" aria-label="Status da cobrança" value={filter} onChange={(event) => setFilter(event.target.value)}>
-            <option value="open">Em aberto</option><option value="received">Recebidos</option><option value="all">Todos</option>
-          </select>
+          <CustomSelect className=" w-auto" aria-label="Status da cobrança" value={filter} onValueChange={(value) => setFilter(value)}>
+            <SelectOption value="open">Em aberto</SelectOption><SelectOption value="received">Recebidos</SelectOption><SelectOption value="all">Todos</SelectOption>
+          </CustomSelect>
         </div>
         {rows.length ? <div className="overflow-x-auto">
           <table className="data-table min-w-[45rem] border-t border-card-border">
@@ -98,7 +100,7 @@ export default function ReceivablesPage() {
         {selected && <form key={selected.id} className="grid gap-4 p-5" onSubmit={submit}>
           <p className="text-sm text-slate-600">{selected.description} · <strong className="text-slate-900 tabular-nums">{money(selected.amount)}</strong></p>
           <label className="form-label">Data do recebimento<CalendarField required name="date" min={selected.billedOn} max={today} defaultValue={today} className="field"  /></label>
-          <label className="form-label">Dentista responsável<select name="dentist" aria-label="Dentista responsável" defaultValue={selected.dentistId ?? ""} className="field"><option value="">Sem atribuição</option>{data.dentists.filter(({ id, inactive }) => !inactive || id === selected.dentistId).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>
+          <label className="form-label">Dentista responsável<CustomSelect name="dentist" aria-label="Dentista responsável" defaultValue={selected.dentistId ?? ""} className=""><SelectOption value="">Sem atribuição</SelectOption>{data.dentists.filter(({ id, inactive }) => !inactive || id === selected.dentistId).map(({ id, name }) => <SelectOption key={id} value={id}>{name}</SelectOption>)}</CustomSelect></label>
           <div className="grid grid-cols-2 gap-3">
             <label className="form-label">Taxa de cartão (R$)<input name="cardFee" type="number" min="0" step="0.01" defaultValue={selected.cardFee ?? 0} className="field" /></label>
             <label className="form-label">Laboratório (R$)<input name="lab" type="number" min="0" step="0.01" defaultValue={selected.laboratoryCost ?? 0} className="field" /></label>

@@ -43,7 +43,7 @@ export function calculateCommissions(data: DemoData, month: string) {
 }
 
 export function cashRows(data: DemoData, month: string) {
-  const manual = data.cashEntries.filter((entry) => entry.date.startsWith(month)).map((entry) => ({ ...entry, receiptId: null }));
+  const manual = data.cashEntries.filter((entry) => entry.date.startsWith(month) && entry.status !== "open").map((entry) => ({ ...entry, receiptId: null }));
   const receipts = data.financialEntries.filter((entry) => entry.status === "received" && receiptDate(entry).startsWith(month));
   const connected = receipts.flatMap((entry) => {
     const date = receiptDate(entry);

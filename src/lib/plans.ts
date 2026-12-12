@@ -10,23 +10,23 @@ export const memberLimits = { estudante: 0, basico: 0, pro: 2, scale: Infinity }
 
 const rank: Record<PlanTier, number> = { estudante: 0, basico: 1, pro: 2, scale: 3 };
 const requirements = {
-  dashboard: "estudante", patients: "estudante", agenda: "estudante", studio: "estudante", odontogram: "estudante", simulator: "estudante",
+  dashboard: "estudante", patients: "estudante", agenda: "estudante", studio: "estudante", simulator: "estudante",
   commercial: "basico", pricing: "basico", cash: "basico", receivables: "basico", documents: "basico",
-  whatsapp: "pro", dre: "pro", stock: "pro", laboratory: "pro", team: "pro", insurance: "pro", commissions: "pro",
+  whatsapp: "pro", communication: "pro", dre: "pro", stock: "pro", laboratory: "pro", team: "pro", insurance: "pro", commissions: "pro",
 } satisfies Record<string, PlanTier>;
 
 export type PlanFeature = keyof typeof requirements;
 
 export const featureNames: Record<PlanFeature, string> = {
-  dashboard: "Início", patients: "Pacientes", agenda: "Agenda", studio: "Estúdio de Panorâmica", odontogram: "Odontograma",
+  dashboard: "Início", patients: "Pacientes", agenda: "Agenda", studio: "Estúdio de Panorâmica",
   simulator: "Simulador de Hora Clínica", commercial: "Orçamentos comerciais", pricing: "Precificação e Markup",
-  cash: "Fluxo de Caixa", receivables: "Recebíveis", documents: "Documentos", whatsapp: "Agente WhatsApp", dre: "Relatórios e DRE",
+  cash: "Fluxo de Caixa", receivables: "Recebíveis", documents: "Documentos", whatsapp: "Agente WhatsApp", communication: "Comunicação Interna", dre: "Relatórios e DRE",
   stock: "Estoque", laboratory: "Laboratório", team: "Equipe e acessos", insurance: "Convênios e Glosas", commissions: "Comissões",
 };
 
 const routes: Record<string, PlanFeature> = {
   "/dashboard": "dashboard", "/pacientes": "patients", "/agenda": "agenda", "/orcamentos": "studio",
-  "/odontograma": "odontogram", "/precificacao": "simulator", "/documentos": "documents", "/whatsapp": "whatsapp",
+  "/precificacao": "simulator", "/documentos": "documents", "/whatsapp": "whatsapp",
   "/financeiro/caixa": "cash", "/financeiro/recebiveis": "receivables", "/financeiro/convenios": "insurance",
   "/financeiro/comissoes": "commissions", "/financeiro/dre": "dre", "/estoque": "stock", "/laboratorio": "laboratory",
   "/configuracoes": "team",

@@ -6,7 +6,7 @@ import { requireClinicSession } from "@/lib/supabase/clinic-session";
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const session = await requireClinicSession();
   return (
-    <OdontoBrainProvider key={`${session.userId}:${session.clinicId}:${session.plan}:${session.memberRole}`} session={session}>
+    <OdontoBrainProvider key={`${session.userId}:${session.clinicId}:${session.plan}:${session.memberRole}:${JSON.stringify(session.permissions)}`} session={session}>
       <ClinicShell>{children}</ClinicShell>
     </OdontoBrainProvider>
   );

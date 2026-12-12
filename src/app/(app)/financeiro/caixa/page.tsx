@@ -1,5 +1,7 @@
 "use client";
 
+import { DataImporterModal } from "@/components/ui/DataImporterModal";
+import { CustomSelect, SelectOption, SelectGroup } from "@/components/ui/CustomSelect";
 import { CalendarField } from "@/components/ui/CalendarField";
 import { ArrowDownLeft, ArrowUpRight, Plus, Trash2, Wallet } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
@@ -9,10 +11,12 @@ import { MetricCard, OperationDialog, OperationFeedback } from "@/components/ui/
 import { cashCategories, cashRows, sumMoney } from "@/lib/calculations/finance";
 import { clinicDate, formatShortDate, money } from "@/lib/demo-format";
 import type { CashCategory } from "@/store/demo-data";
+import { useClinicRole } from "@/store/clinic-profile";
 import { useOdontoBrain } from "@/store/odontobrain-context";
 
 export default function CashPage() {
   const { data, addCashEntry, removeCashEntry, excludeReceiptMovement } = useOdontoBrain();
+  const { isDoctor } = useClinicRole();
   const today = clinicDate();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [error, setError] = useState<string | null>(null);
@@ -24,6 +28,8 @@ export default function CashPage() {
   if (!data) return <DemoLoading title="Fluxo de Caixa" />;
 
   const rows = cashRows(data, month);
+  const pendingEntries = data.cashEntries.filter(({ status, date }) => status === "open" && date.startsWith(month)).map((entry) => ({ ...entry, receiptId: null }));
+  const movements = [...rows, ...pendingEntries].sort((a, b) => b.date.localeCompare(a.date));
   const isIncome = (category: CashCategory | "receipt") => category === "receipt" || category === "otherIncome";
   const income = sumMoney(rows.filter(({ category }) => isIncome(category)).map(({ amount }) => amount));
   const expense = sumMoney(rows.filter(({ category }) => !isIncome(category)).map(({ amount }) => amount));
@@ -67,6 +73,7 @@ export default function CashPage() {
         <h1>Fluxo de Caixa</h1>
         <div className="flex flex-wrap items-end gap-3">
           <MonthPicker month={month} onChange={setMonth} />
+          <DataImporterModal kind="cash" />
           <button type="button" className="button-primary" onClick={() => { formRef.current?.reset(); setFormError(null); setError(null); setNotice(""); dialog.current?.showModal(); }}><Plus size={17} strokeWidth={1.75} /> Novo Lançamento</button>
         </div>
       </div>
@@ -87,24 +94,24 @@ export default function CashPage() {
       <OperationFeedback error={error} notice={notice} />
       <section className="surface-card overflow-hidden rounded-lg">
         <h2 className="border-b border-card-border px-5 py-4 font-semibold">Entradas e saídas</h2>
-        {rows.length ? <div className="overflow-x-auto"><table className="data-table min-w-[38rem]">
+        {movements.length ? <div className="overflow-x-auto"><table className="data-table min-w-[38rem]">
           <thead><tr><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col">Categoria</th><th scope="col">Tipo</th><th scope="col" className="text-right">Valor</th><th scope="col" aria-label="Ações" /></tr></thead>
-          <tbody>{rows.map((row) => <tr key={row.id}>
-            <td className="whitespace-nowrap tabular-nums">{formatShortDate(row.date)}</td><td className="font-medium">{row.description}</td><td>{row.category === "receipt" ? "Recebíveis" : cashCategories[row.category]}</td>
+          <tbody>{movements.map((row) => <tr key={row.id}>
+            <td className="whitespace-nowrap tabular-nums">{formatShortDate(row.date)}</td><td className="font-medium">{row.description}{"status" in row && row.status === "open" && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800">Em aberto</span>}</td><td>{row.category === "receipt" ? "Recebíveis" : ("categoryLabel" in row && row.categoryLabel) || cashCategories[row.category]}</td>
             <td className={isIncome(row.category) ? "text-teal-800" : "text-slate-600"}>{isIncome(row.category) ? "Entrada" : "Saída"}</td>
             <td className="text-right font-semibold whitespace-nowrap tabular-nums">{isIncome(row.category) ? "+" : "−"} {money(row.amount)}</td>
-            <td className="w-12 text-right"><button type="button" aria-label={`Excluir ${row.description}`} disabled={pending} onClick={() => void remove(row)}
-              className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-[#DC2626] disabled:opacity-50"><Trash2 size={16} strokeWidth={1.75} /></button></td>
+            <td className="w-12 text-right">{isDoctor && <button type="button" aria-label={`Excluir ${row.description}`} disabled={pending} onClick={() => void remove(row)}
+              className="rounded-md p-1.5 text-slate-500 hover:bg-red-50 hover:text-[#DC2626] disabled:opacity-50"><Trash2 size={16} strokeWidth={1.75} /></button>}</td>
           </tr>)}</tbody>
         </table></div> : <p className="p-5 text-sm text-slate-600">Nenhum lançamento nesta competência.</p>}
       </section>
       <OperationDialog ref={dialog} title="Novo Lançamento" headingId="cash-entry-title" onClose={() => dialog.current?.close()}>
         <form ref={formRef} onSubmit={submit} className="grid gap-4 p-5">
           <label className="form-label">Descrição<input required maxLength={120} name="description" className="field" /></label>
-          <label className="form-label">Categoria<select name="category" aria-label="Categoria" className="field">
-            <optgroup label="Entrada"><option value="otherIncome">Outras entradas</option></optgroup>
-            <optgroup label="Saída">{Object.entries(cashCategories).filter(([key]) => key !== "otherIncome").map(([key, label]) => <option key={key} value={key}>{label}</option>)}</optgroup>
-          </select></label>
+          <label className="form-label">Categoria<CustomSelect name="category" aria-label="Categoria" className="">
+            <SelectGroup label="Entrada"><SelectOption value="otherIncome">Outras entradas</SelectOption></SelectGroup>
+            <SelectGroup label="Saída">{Object.entries(cashCategories).filter(([key]) => key !== "otherIncome").map(([key, label]) => <SelectOption key={key} value={key}>{label}</SelectOption>)}</SelectGroup>
+          </CustomSelect></label>
           <div className="grid grid-cols-2 gap-3">
             <label className="form-label">Data<CalendarField required name="date" max={today} defaultValue={today} className="field"  /></label>
             <label className="form-label">Valor (R$)<input required name="amount" type="number" min="0.01" step="0.01" className="field" /></label>

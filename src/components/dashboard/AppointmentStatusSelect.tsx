@@ -1,5 +1,4 @@
-import { ChevronDown } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { CustomSelect, SelectOption } from "@/components/ui/CustomSelect";
 import { appointmentStatuses, type Appointment, type AppointmentStatus } from "@/store/demo-data";
 
 export const statusColors: Record<AppointmentStatus, string> = {
@@ -19,14 +18,13 @@ export function AppointmentStatusSelect({ appointment, patient, onChange }: {
 }) {
   return (
     <div className="relative w-fit">
-      <select aria-label={`Status da consulta de ${patient}`}
-        className={cn("h-7 cursor-pointer appearance-none rounded-full py-0.5 pr-6 pl-2.5 text-xs font-medium", statusColors[appointment.status])}
-        value={appointment.status} onChange={(event) => onChange(event.target.value as AppointmentStatus)}>
+      <CustomSelect aria-label={`Status da consulta de ${patient}`}
+        className="[&>button]:min-h-7 [&>button]:rounded-full [&>button]:px-2.5 [&>button]:py-0.5 [&>button]:text-xs"
+        value={appointment.status} onValueChange={(value) => onChange(value as AppointmentStatus)}>
         {Object.entries(appointmentStatuses).map(([value, label]) => (
-          <option key={value} value={value} className="bg-white text-slate-800">{label}</option>
+          <SelectOption key={value} value={value}>{label}</SelectOption>
         ))}
-      </select>
-      <ChevronDown size={12} strokeWidth={1.75} aria-hidden="true" className="pointer-events-none absolute top-2 right-2" />
+      </CustomSelect>
     </div>
   );
 }

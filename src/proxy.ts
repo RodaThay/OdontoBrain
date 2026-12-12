@@ -31,7 +31,7 @@ function redirectToLogin(request: NextRequest, original: NextResponse) {
 
 export const config = {
   matcher: [
-    "/dashboard/:path*", "/agenda/:path*", "/pacientes/:path*", "/orcamentos/:path*", "/odontograma/:path*",
+    "/dashboard/:path*", "/agenda/:path*", "/pacientes/:path*", "/orcamentos/:path*",
     "/precificacao/:path*", "/estoque/:path*", "/laboratorio/:path*", "/financeiro/:path*", "/documentos/:path*",
     "/configuracoes/:path*", "/whatsapp/:path*",
   ],

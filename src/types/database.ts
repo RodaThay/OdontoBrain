@@ -1,7 +1,7 @@
 import type { PlanTier } from "@/lib/plans";
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
-export type MemberRole = "owner" | "dentist" | "assistant";
+export type MemberRole = "owner" | "dentist" | "assistant" | "secretary";
 type Table<Row> = { Row: Row; Insert: Partial<Row>; Update: Partial<Row>; Relationships: [] };
 type Scoped = { id: string; clinic_id: string };
 
@@ -13,7 +13,7 @@ export type Database = {
         document_number: string; clinic_hour_cost: number; workspace_version: number; created_at: string;
       }>;
       profiles: Table<Scoped & {
-        full_name: string; role: MemberRole; active: boolean; email: string | null;
+        full_name: string; role: MemberRole; role_label: string; active: boolean; email: string | null; permissions: Json;
         specialty: string | null; room: string | null; commission: number; cro: string | null; created_at: string;
       }>;
       patients: Table<Scoped & {
@@ -43,7 +43,9 @@ export type Database = {
       odontobrain_schema_ready: { Args: Record<PropertyKey, never>; Returns: boolean };
       save_clinic_workspace: { Args: { expected_version: number; patch: Json }; Returns: number };
       create_clinic_invite: { Args: { invited_role: MemberRole }; Returns: string };
-      edit_clinic_member: { Args: { member_id: string; display_name: string; specialty_name: string; room_name: string; share: number; deactivate?: boolean }; Returns: undefined };
+      read_agenda_patients: { Args: Record<PropertyKey, never>; Returns: { id: string; full_name: string }[] };
+      read_clinic_collaboration: { Args: Record<PropertyKey, never>; Returns: Json };
+      edit_clinic_member: { Args: { member_id: string; display_name: string; specialty_name: string; room_name: string; share: number; deactivate?: boolean; access_patch?: Json; new_role?: MemberRole }; Returns: undefined };
     };
     Enums: {
       plan_tier: PlanTier;

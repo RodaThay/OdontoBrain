@@ -252,57 +252,59 @@ export function PanoramicCanvas({ value, onChange, onViewportChange }: { value: 
         </div>}
       </div>
       {error && <p role="alert" className="bg-red-50 px-5 py-2 text-sm text-red-700 print:hidden">{error}</p>}
-      {onChange && <div className="quote-editor-tools flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 sm:px-5 print:hidden">
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled={!ready} aria-pressed={tool === "brush"} className="panoramic-tool" onClick={() => { setTool("brush"); setSelectedId(null); }}>
-            <Pencil size={16} strokeWidth={1.75} aria-hidden="true" /> Pincel Clínico
-          </button>
-          <button type="button" disabled={!ready} aria-pressed={tool === "select"} className="panoramic-tool" onClick={() => setTool("select")}>
-            <Hand size={16} strokeWidth={1.75} aria-hidden="true" /> Mover
-          </button>
-          <button type="button" disabled={!ready || (!value.strokes.length && !history.length)} className="panoramic-tool" onClick={undo}>
-            <Undo2 size={17} strokeWidth={1.75} aria-hidden="true" /> Desfazer
-          </button>
-          <label className="ml-1 flex items-center gap-2 text-xs text-slate-600">
-            Espessura
-            <input className="w-20 accent-primary" type="range" min="2" max="22" step="1" value={width} disabled={!ready}
-              onChange={(event) => { setWidth(Number(event.target.value)); setTool("brush"); setSelectedId(null); }} />
-            <span className="min-w-7 font-medium tabular-nums">{width} px</span>
-          </label>
-        </div>
-        <div aria-label="Legenda das cores clínicas" className="flex flex-wrap items-center gap-1.5">
-          {colors.map((id) => {
-            const entry = clinicalColors[id];
-            return (
-              <button key={id} type="button" title={entry.detail ? `${entry.label} (${entry.detail})` : entry.label} disabled={!ready}
-                aria-pressed={tool === "brush" && color === id} className="panoramic-tool"
-                onClick={() => { setColor(id); setTool("brush"); setSelectedId(null); }}>
-                <span className="size-2.5 rounded-full" style={{ backgroundColor: entry.color }} aria-hidden="true" />
-                {entry.label}{entry.detail && <span className="text-slate-500">({entry.detail})</span>}
-              </button>
-            );
-          })}
-        </div>
-      </div>}
+      {(onChange || value.source) && <div role="group" aria-label="Controles da radiografia" className="quote-editor-tools space-y-2 bg-slate-50 px-4 py-3 sm:px-5 print:hidden">
+        {onChange && <div role="group" aria-label="Ferramentas de edição" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={!ready} aria-pressed={tool === "brush"} className="panoramic-tool" onClick={() => { setTool("brush"); setSelectedId(null); }}>
+              <Pencil size={16} strokeWidth={1.75} aria-hidden="true" /> Pincel Clínico
+            </button>
+            <button type="button" disabled={!ready} aria-pressed={tool === "select"} className="panoramic-tool" onClick={() => setTool("select")}>
+              <Hand size={16} strokeWidth={1.75} aria-hidden="true" /> Mover peças
+            </button>
+            <button type="button" disabled={!ready || (!value.strokes.length && !history.length)} className="panoramic-tool" onClick={undo}>
+              <Undo2 size={17} strokeWidth={1.75} aria-hidden="true" /> Desfazer
+            </button>
+            <label className="ml-1 flex items-center gap-2 text-xs text-slate-600">
+              Espessura
+              <input className="w-20 accent-primary" type="range" min="2" max="22" step="1" value={width} disabled={!ready}
+                onChange={(event) => { setWidth(Number(event.target.value)); setTool("brush"); setSelectedId(null); }} />
+              <span className="min-w-7 font-medium tabular-nums">{width} px</span>
+            </label>
+          </div>
+          <div aria-label="Legenda das cores clínicas" className="flex flex-wrap items-center gap-1.5">
+            {colors.map((id) => {
+              const entry = clinicalColors[id];
+              return (
+                <button key={id} type="button" title={entry.detail ? `${entry.label} (${entry.detail})` : entry.label} disabled={!ready}
+                  aria-pressed={tool === "brush" && color === id} className="panoramic-tool"
+                  onClick={() => { setColor(id); setTool("brush"); setSelectedId(null); }}>
+                  <span className="size-2.5 rounded-full" style={{ backgroundColor: entry.color }} aria-hidden="true" />
+                  {entry.label}{entry.detail && <span className="text-slate-500">({entry.detail})</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>}
 
-      {value.source && (
-        <div role="group" aria-label="Visualização da radiografia" className="flex flex-wrap items-center gap-2 border-y border-card-border px-4 py-2 sm:px-5 print:hidden">
-          <button type="button" aria-label="Afastar radiografia" title="Afastar radiografia" className="panoramic-tool" disabled={view.scale <= MIN_ZOOM} onClick={() => viewport.step(0.8)}>
-            <Minus size={16} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          <output aria-label="Zoom atual" className="min-w-11 text-center text-xs font-semibold tabular-nums">{Math.round(view.scale * 100)}%</output>
-          <button type="button" aria-label="Aproximar radiografia" title="Aproximar radiografia" className="panoramic-tool" disabled={view.scale >= MAX_ZOOM} onClick={() => viewport.step(1.25)}>
-            <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          <button type="button" aria-label="Resetar zoom para 100%" title="Resetar zoom para 100%" className="panoramic-tool" disabled={view.scale === 1} onClick={viewport.reset}>
-            <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          <button type="button" aria-pressed={tool === "pan"} title="Arraste a radiografia ampliada" className="panoramic-tool"
-            onClick={() => setTool(tool === "pan" ? (onChange ? "select" : "brush") : "pan")}>
-            <Move size={16} strokeWidth={1.75} aria-hidden="true" /> Mover imagem
-          </button>
-        </div>
-      )}
+        {value.source && (
+          <div role="group" aria-label="Visualização da radiografia" className={cn("flex flex-wrap items-center gap-2", onChange && "border-t border-card-border pt-2")}>
+            <button type="button" aria-label="Afastar radiografia" title="Afastar radiografia" className="panoramic-tool" disabled={view.scale <= MIN_ZOOM} onClick={() => viewport.step(0.8)}>
+              <Minus size={16} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            <output aria-label="Zoom atual" className="min-w-11 text-center text-xs font-semibold tabular-nums">{Math.round(view.scale * 100)}%</output>
+            <button type="button" aria-label="Aproximar radiografia" title="Aproximar radiografia" className="panoramic-tool" disabled={view.scale >= MAX_ZOOM} onClick={() => viewport.step(1.25)}>
+              <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            <button type="button" aria-label="Resetar zoom para 100%" title="Resetar zoom para 100%" className="panoramic-tool" disabled={view.scale === 1} onClick={viewport.reset}>
+              <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            <button type="button" aria-pressed={tool === "pan"} title="Arraste a radiografia ampliada" className="panoramic-tool"
+              onClick={() => setTool(tool === "pan" ? (onChange ? "select" : "brush") : "pan")}>
+              <Move size={16} strokeWidth={1.75} aria-hidden="true" /> Mover imagem
+            </button>
+          </div>
+        )}
+      </div>}
 
       <figure className="quote-radiograph bg-[#111418]">
         {value.source ? (

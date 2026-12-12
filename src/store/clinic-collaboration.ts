@@ -1,14 +1,14 @@
-import type { ClinicProfile } from "@/lib/clinic-access";
+import { roleNames, type ClinicProfile, type StaffPermissions } from "@/lib/clinic-access";
 import type { DemoData, Dentist } from "./demo-data";
 
-export type StaffMember = { id: string; name: string; email: string };
+export type StaffMember = { id: string; name: string; email: string; permissions?: StaffPermissions };
 export type AssistantInvite = { token: string; used?: boolean };
 export type NewMember = { name: string; email: string } & (
   { role: "doctor"; cro: string; commission: number; specialty: string; room: string } | { role: "secretary" | "assistant" }
 );
-export type RecipientId = `doctor:${string}` | "secretary" | "assistant";
+export type RecipientId = `${ClinicProfile["role"]}:${string}`;
 export type ClinicMessage = { id: string; sender: RecipientId | "doctor"; recipient?: RecipientId; text: string; sentAt: string; read?: boolean };
-export type ReceptionAlert = { id: string; appointmentId: string; doctorId?: string; sentAt?: string; acknowledged?: boolean };
+export type ReceptionAlert = { id: string; appointmentId: string; doctorId?: string; sender?: RecipientId; sentAt?: string; acknowledged?: boolean };
 export type ReceiptMovement = "receipt" | "card" | "lab";
 
 export function uniqueId() {
@@ -23,18 +23,15 @@ export function doctorLabel({ name, room }: Pick<Dentist, "name" | "room">) {
   return room ? `${name} — ${room}` : name;
 }
 
-export function clinicAddress(data: DemoData, profile: ClinicProfile): RecipientId | undefined {
-  if (profile.role !== "doctor") return profile.role;
-  const doctors = data.dentists.filter(({ inactive }) => !inactive);
-  const doctor = doctors.find(({ id }) => id === profile.doctorId) ?? doctors[0];
-  return doctor && doctorAddress(doctor.id);
+export function clinicAddress(profile: ClinicProfile): RecipientId {
+  return `${profile.role}:${profile.userId}`;
 }
 
 export function clinicRecipients(data: DemoData) {
   return [
-    ...data.dentists.filter(({ inactive }) => !inactive).map((doctor) => ({ id: doctorAddress(doctor.id), label: doctorLabel(doctor), role: "doctor" as const })),
-    ...(data.secretaries?.length ? [{ id: "secretary" as const, label: "Recepção / Secretária", role: "secretary" as const }] : []),
-    ...(data.assistants?.length ? [{ id: "assistant" as const, label: "Assistente (Estoque)", role: "assistant" as const }] : []),
+    ...data.dentists.filter(({ inactive }) => !inactive).map(({ id, name }) => ({ id: doctorAddress(id), label: `${name} · ${roleNames.doctor}`, role: "doctor" as const })),
+    ...(data.secretaries ?? []).map(({ id, name }) => ({ id: `secretary:${id}` as const, label: `${name} · ${roleNames.secretary}`, role: "secretary" as const })),
+    ...(data.assistants ?? []).map(({ id, name }) => ({ id: `assistant:${id}` as const, label: `${name} · ${roleNames.assistant}`, role: "assistant" as const })),
   ];
 }
 
@@ -90,7 +87,7 @@ export function redeemInvite(data: DemoData, token: string, details: Pick<StaffM
 }
 
 export function addMessage(data: DemoData, profile: ClinicProfile, recipient: RecipientId, value: string): DemoData | string {
-  const sender = clinicAddress(data, profile);
+  const sender = clinicAddress(profile);
   if (!sender || sender === recipient || !clinicRecipients(data).some(({ id }) => id === recipient)) return "Selecione um destinatário da equipe.";
   const text = value.trim();
   if (!text || text.length > 500) return "Escreva uma mensagem de até 500 caracteres.";
@@ -99,7 +96,7 @@ export function addMessage(data: DemoData, profile: ClinicProfile, recipient: Re
 }
 
 export function markMessagesRead(data: DemoData, profile: ClinicProfile, contact: RecipientId): DemoData {
-  const reader = clinicAddress(data, profile);
+  const reader = clinicAddress(profile);
   if (!reader) return data;
   const messages = data.clinicMessages ?? [];
   const unread = (message: ClinicMessage) => message.recipient === reader && message.sender === contact && !message.read;

@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomSelect, SelectOption } from "@/components/ui/CustomSelect";
 import { CalendarField } from "@/components/ui/CalendarField";
 import { ArrowLeft, Check, Printer, Save, X } from "lucide-react";
 import Link from "next/link";
@@ -137,11 +138,11 @@ function QuoteEditor({ quote, data }: { quote: Quote; data: DemoData }) {
         ) : (
           <label className="form-label min-w-40">
             Estágio
-            <select aria-label="Estágio" className="field" value={draft.status} onChange={(event) => edit({ status: event.target.value as Quote["status"] })}>
-              <option value="presentation">{quoteStatuses.presentation}</option>
-              <option value="negotiation">{quoteStatuses.negotiation}</option>
-              <option value="lost">{quoteStatuses.lost}</option>
-            </select>
+            <CustomSelect aria-label="Estágio" value={draft.status} onValueChange={(value) => edit({ status: value as Quote["status"] })}>
+              <SelectOption value="presentation">{quoteStatuses.presentation}</SelectOption>
+              <SelectOption value="negotiation">{quoteStatuses.negotiation}</SelectOption>
+              <SelectOption value="lost">{quoteStatuses.lost}</SelectOption>
+            </CustomSelect>
           </label>
         )}
         <label className="form-label">

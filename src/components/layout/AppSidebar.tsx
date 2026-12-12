@@ -1,8 +1,9 @@
 "use client";
 
+import { CustomSelect, SelectOption } from "@/components/ui/CustomSelect";
 import {
   Archive, Beaker, CalendarDays, Calculator, ChartNoAxesCombined, ChevronDown, ClipboardList,
-  FileText, Handshake, House, Landmark, LockKeyhole, LogOut, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Percent, ScanLine, Settings, Users, Wallet, WalletCards, X,
+  FileText, Handshake, House, Landmark, LockKeyhole, LogOut, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Percent, Settings, Users, Wallet, WalletCards, X,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -12,8 +13,9 @@ import { canAccessClinicRoute } from "@/lib/clinic-access";
 import { cn } from "@/lib/utils";
 import { hasFeature, planNames, routeFeature, type PlanFeature } from "@/lib/plans";
 import { logout } from "@/server/actions/auth.actions";
-import { useClinicRole, useClinicSession } from "@/store/clinic-profile";
+import { useClinicSession } from "@/store/clinic-profile";
 import { useOdontoBrain } from "@/store/odontobrain-context";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { BrandEmblem } from "./BrandEmblem";
 
 type MenuItem = { href: string; label: string; icon: LucideIcon };
@@ -31,7 +33,6 @@ const mainGroups: { title: string; items: MenuItem[] }[] = [
     title: "Comercial e clínico",
     items: [
       { href: "/orcamentos", label: "Orçamentos & Raio-X", icon: ClipboardList },
-      { href: "/odontograma", label: "Odontograma", icon: ScanLine },
       { href: "/precificacao", label: "Precificação & Hora", icon: Calculator },
       { href: "/laboratorio", label: "Laboratório", icon: Beaker },
       { href: "/whatsapp", label: "Agente WhatsApp", icon: MessageCircle },
@@ -68,11 +69,11 @@ export function AppSidebar({ onUpgrade }: { onUpgrade: (feature: PlanFeature) =>
   const [compact, setCompact] = useState(false);
   const [financeDisclosure, setFinanceDisclosure] = useState<{ path: string; open: boolean }>();
   const { data } = useOdontoBrain();
-  const { role } = useClinicRole();
-  const { plan, memberRole, fullName, userId, clinicName: originalName } = useClinicSession();
-  const profileName = data?.dentists.find(({ id }) => id === userId)?.name ?? data?.assistants?.find(({ id }) => id === userId)?.name ?? fullName;
+  const session = useClinicSession();
+  const { plan, memberRole, fullName, userId, clinicName: originalName } = session;
+  const profileName = data?.dentists.find(({ id }) => id === userId)?.name ?? data?.assistants?.find(({ id }) => id === userId)?.name ?? data?.secretaries?.find(({ id }) => id === userId)?.name ?? fullName;
   const clinicName = data?.clinic.name ?? originalName;
-  const permitted = ({ href }: MenuItem) => canAccessClinicRoute(role, href) && (href !== "/configuracoes" || memberRole === "owner");
+  const permitted = ({ href }: MenuItem) => canAccessClinicRoute(session, href);
   const active = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const financeItems = finance.filter(permitted);
   const financeActive = financeItems.some(({ href }) => active(href));
@@ -105,18 +106,18 @@ export function AppSidebar({ onUpgrade }: { onUpgrade: (feature: PlanFeature) =>
   return (
     <aside className={cn("flex shrink-0 flex-col border-b border-sidebar-border bg-sidebar-surface text-sidebar-ink print:hidden lg:sticky lg:top-0 lg:h-dvh lg:border-r lg:border-b-0", compact ? "lg:w-16" : "lg:w-64")}>
       <header className={cn("flex shrink-0 items-center justify-between gap-1 border-b border-sidebar-border px-2 py-2.5", compact && "lg:flex-col lg:gap-1 lg:px-2")}>
-        <div className="relative min-w-0 flex-1 rounded-lg hover:bg-sidebar-active focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-primary">
+        <div className="clinic-switcher relative min-w-0 flex-1 rounded-lg hover:bg-sidebar-active focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-primary">
           <div aria-hidden="true" className={cn("flex min-h-10 items-center gap-2 rounded-lg px-1.5 py-1", compact && "lg:justify-center")}>
             <BrandEmblem />
             <span className={cn("min-w-0 flex-1 break-words", compact && "lg:hidden")}>
               <span className="block text-xs leading-4 font-semibold">OdontoBrain</span>
               <span className="block text-[11px] leading-3.5 text-slate-600">{clinicName}</span>
             </span>
-            <ChevronDown size={14} strokeWidth={1.75} className={cn("shrink-0 text-slate-500", compact && "lg:hidden")} />
+            <ChevronDown size={14} strokeWidth={1.75} className={cn("disclosure-chevron clinic-switcher-chevron shrink-0 text-slate-500", compact && "lg:hidden")} />
           </div>
-          <select key={clinicName} aria-label="Selecionar clínica" title={clinicName} defaultValue={clinicName} className="absolute inset-0 size-full cursor-pointer opacity-0">
-            <option value={clinicName}>{clinicName}</option>
-          </select>
+          <CustomSelect key={clinicName} aria-label="Selecionar clínica" title={clinicName} defaultValue={clinicName} className="absolute inset-0 size-full [&>button]:size-full [&>button]:opacity-0">
+            <SelectOption value={clinicName}>{clinicName}</SelectOption>
+          </CustomSelect>
         </div>
         <button type="button" title={compact ? "Expandir sidebar" : "Recolher sidebar"} aria-label={compact ? "Expandir sidebar" : "Recolher sidebar"} aria-expanded={!compact} aria-controls="app-navigation"
           className={cn(iconButton, "hidden lg:grid")} onClick={() => setCompact(!compact)}>
@@ -145,7 +146,7 @@ export function AppSidebar({ onUpgrade }: { onUpgrade: (feature: PlanFeature) =>
                 className={cn(rowClass, compact && "lg:justify-center lg:px-0", financeActive && "bg-sidebar-active font-semibold text-sidebar-ink")}>
                 <Landmark size={17} strokeWidth={1.75} aria-hidden="true" className={cn("shrink-0 text-slate-500", financeActive && "fill-primary-hover/10 text-primary-hover")} />
                 <span className={cn("flex-1", compact && "lg:sr-only")}>Financeiro</span>
-                <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" className={cn("shrink-0 text-slate-500 transition-transform motion-reduce:transition-none", financeOpen && "rotate-180", compact && "lg:hidden")} />
+                <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" className={cn("disclosure-chevron shrink-0 text-slate-500", compact && "lg:hidden")} />
               </button>
               <ul id="sidebar-finance" hidden={!financeOpen} className={cn("mt-1 ml-4 space-y-0.5 border-l border-sidebar-border pl-2", compact && "lg:ml-0 lg:border-l-0 lg:pl-0")}>
                 {financeItems.map(navItem)}
@@ -165,9 +166,10 @@ export function AppSidebar({ onUpgrade }: { onUpgrade: (feature: PlanFeature) =>
             <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sidebar-active text-xs font-semibold text-sidebar-ink uppercase">{initials(profileName)}</span>
             <span className={cn("min-w-0 flex-1", compact && "lg:sr-only")}>
               <span className="block text-xs leading-4 font-semibold break-words">{profileName}</span>
-              <span className="block text-[11px] leading-4 text-slate-500">{memberRole === "assistant" ? "Assistente" : "Consultório"} · {planNames[plan]}</span>
+              <span className="block text-[11px] leading-4 text-slate-500">{memberRole === "assistant" ? "Assistente" : memberRole === "secretary" ? "Secretária" : "Consultório"} · {planNames[plan]}</span>
             </span>
           </div>
+          <ThemeToggle className={iconButton} />
           <form action={logout}><button type="submit" aria-label="Sair da conta" title="Sair da conta" className={iconButton}><LogOut size={17} strokeWidth={1.75} aria-hidden="true" /></button></form>
         </footer>
       </div>

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Plus, Star } from "lucide-react";
+import { ChevronDown, Star } from "lucide-react";
 import { Hero } from "@/components/marketing/Hero";
 import { PanoramaDemo, PricingDemo, WhatsAppDemo } from "@/components/marketing/DemoStages";
 import { PricingSection } from "@/components/marketing/PricingSection";
@@ -66,7 +66,7 @@ export default function MarketingPage() {
       <section id="perguntas" className="mk-shell mk-faq mk-anchored" aria-labelledby="faq-title">
         <h2 id="faq-title">Perguntas frequentes</h2>
         {questions.map(({ title, answer }) => (
-          <details key={title}><summary>{title}<Plus size={19} strokeWidth={1.75} aria-hidden="true" /></summary><p>{answer}</p></details>
+          <details key={title}><summary>{title}<ChevronDown size={19} strokeWidth={1.75} aria-hidden="true" className="disclosure-chevron" /></summary><p>{answer}</p></details>
         ))}
       </section>
     </>

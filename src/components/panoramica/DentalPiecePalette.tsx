@@ -70,7 +70,7 @@ function PieceButton({ piece, disabled, onAdd }: { piece: CatalogPiece; disabled
         <>
           <button type="button" disabled={disabled} popoverTarget={id} onClick={positionPopover} aria-label={`Variações de ${title}`} aria-haspopup="dialog"
             className="grid w-9 shrink-0 place-items-center rounded-r-md border-l border-card-border text-slate-600 hover:bg-teal-50 hover:text-teal-800 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
-            <ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />
+            <ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" className="disclosure-chevron" />
           </button>
           <div ref={panel} id={id} popover="auto" role="dialog" aria-label={`Variações de ${title}`}
             className="surface-card fixed inset-auto m-0 space-y-2 overflow-auto rounded-lg p-2.5 shadow-sm print:hidden">

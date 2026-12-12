@@ -15,6 +15,19 @@
 }
 
 @layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href],
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
   h1 {
     @apply text-[1.85rem] leading-tight font-semibold tracking-tight sm:text-[2rem];
   }
@@ -32,7 +45,7 @@
 
   .button-primary,
   .button-secondary {
-    @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold;
   }
 
   .button-primary {
@@ -48,7 +61,7 @@
   }
 
   .field {
-    @apply min-h-9 w-full rounded-lg border border-card-border bg-white px-2.5 py-1.5 text-sm text-slate-900 tabular-nums;
+    @apply min-h-9 w-full rounded-lg border border-card-border bg-card px-2.5 py-1.5 text-sm text-slate-900 tabular-nums;
   }
 
   .data-table {
@@ -115,7 +128,7 @@
   }
 
   .demo-dialog::backdrop {
-    @apply bg-slate-950/50;
+    @apply bg-black/50;
   }
 
   .patient-drawer {
@@ -135,7 +148,7 @@
   }
 
   .panoramic-tool {
-    @apply inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-card-border bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:border-primary disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-card-border bg-card px-2 py-1 text-xs font-medium text-slate-700 hover:border-primary disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .panoramic-tool[aria-pressed="true"] {
@@ -226,4 +239,105 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   .quote-radiograph svg {
     width: 100%;
   }
+}
+
+.import-dialog {
+  width: min(64rem, calc(100% - 2rem));
+}
+
+.theme-toggle-to-light { display: none; }
+.dark .theme-toggle-to-dark { display: none; }
+.dark .theme-toggle-to-light { display: grid; }
+
+.disclosure-chevron {
+  @apply shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none;
+}
+
+details[open] > summary .disclosure-chevron,
+[aria-expanded="true"] > .disclosure-chevron,
+.clinic-switcher:has([aria-expanded="true"]) .clinic-switcher-chevron,
+div:has(> [popover]:popover-open) > button[popovertarget] > .disclosure-chevron {
+  transform: rotate(180deg);
+}
+
+@media screen {
+  html.dark {
+    color-scheme: dark;
+    background: #0B1118;
+    --color-app-background: #0B1118;
+    --color-card: #111922;
+    --color-card-border: #22303E;
+    --color-sidebar: #0B1118;
+    --color-sidebar-hover: #16202C;
+    --color-sidebar-surface: #111922;
+    --color-sidebar-border: #22303E;
+    --color-sidebar-active: #22303E;
+    --color-sidebar-ink: #F1F5F9;
+    --color-primary: #2589A8;
+    --color-primary-hover: #17647C;
+    --color-slate-50: #16202C;
+    --color-slate-100: #1D2935;
+    --color-slate-200: #22303E;
+    --color-slate-300: #61758A;
+    --color-slate-400: #7F93A8;
+    --color-slate-500: #94A3B8;
+    --color-slate-600: #A0AEC0;
+    --color-slate-700: #C0CDDB;
+    --color-slate-800: #DAE5EF;
+    --color-slate-900: #F1F5F9;
+    --color-slate-950: #F8FAFC;
+    --color-amber-50: #302618;
+    --color-amber-200: #594225;
+    --color-amber-700: #F5C875;
+    --color-amber-800: #F5C875;
+    --color-amber-900: #FFD895;
+    --color-amber-950: #FFE1AD;
+    --color-emerald-50: #122C28;
+    --color-emerald-800: #7ADBBC;
+    --color-red-50: #321E25;
+    --color-red-100: #42232C;
+    --color-red-200: #66343E;
+    --color-red-600: #AD3543;
+    --color-red-700: #FDA4AF;
+    --color-red-800: #FECDD3;
+    --color-sky-50: #132A39;
+    --color-sky-800: #7DD3FC;
+    --color-teal-50: #142E32;
+    --color-teal-100: #173B40;
+    --color-teal-200: #87D7D4;
+    --color-teal-300: #88DDD8;
+    --color-teal-700: #64CBD0;
+    --color-teal-800: #85D9DC;
+    --color-teal-900: #AAE3E6;
+    --color-teal-950: #C0E9EB;
+  }
+
+  .dark .bg-white, .dark .button-secondary { background-color: var(--color-card); }
+  .dark .clinic-shell { background-color: var(--color-app-background); }
+
+  .dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  .dark textarea {
+    background-color: #16202C !important;
+    border-color: #263545 !important;
+    color: #F1F5F9 !important;
+    color-scheme: dark;
+  }
+
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: #64748B !important;
+  }
+
+  .dark :is(input, textarea):autofill {
+    box-shadow: 0 0 0 1000px #16202C inset;
+    -webkit-text-fill-color: #F1F5F9;
+  }
+  .dark .hover\:bg-white:hover, .dark .button-secondary:hover { background-color: var(--color-slate-50); }
+  .dark .button-primary { color: #0B1118; }
+  .dark .button-primary:hover { color: #F1F5F9; }
+  .dark :is(.text-primary, .text-primary-hover, .text-\[\#0D4359\], .text-\[\#2589A8\]) { color: #38BDF8; }
+  .dark .text-\[\#267364\] { color: #7ADBBC; }
+  .dark .text-\[\#DC2626\], .dark .hover\:text-\[\#DC2626\]:hover { color: #FDA4AF; }
+  .dark :is(.demo-dialog, .patient-drawer)::backdrop { background: rgb(0 0 0 / 65%); }
+  .dark [role="listbox"] { box-shadow: 0 8px 28px rgb(0 0 0 / 35%); }
 }

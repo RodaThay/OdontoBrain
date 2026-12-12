@@ -1,5 +1,6 @@
 "use client";
 
+import { DataImporterModal } from "@/components/ui/DataImporterModal";
 import { ArrowRight, CalendarDays, Phone, Plus, ScanLine, Search, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -8,22 +9,25 @@ import { statusColors } from "@/components/dashboard/AppointmentStatusSelect";
 import { DemoLoading } from "@/components/ui/DemoLoading";
 import { CalendarField } from "@/components/ui/CalendarField";
 import { OperationDialog, OperationFeedback } from "@/components/ui/OperationsUi";
+import { canUseFeature } from "@/lib/clinic-access";
 import { sumMoney } from "@/lib/calculations/finance";
 import { clinicDate, formatShortDate, money } from "@/lib/demo-format";
 import { quoteTotal } from "@/lib/quotes";
 import { cn } from "@/lib/utils";
 import { appointmentStatuses, quoteStatuses } from "@/store/demo-data";
 import { useOdontoBrain } from "@/store/odontobrain-context";
-import { useClinicRole } from "@/store/clinic-profile";
+import { useClinicRole, useClinicSession } from "@/store/clinic-profile";
 import { PlanGate } from "@/components/layout/PlanGate";
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 export default function PatientsPage() {
-  const { data, createPatient } = useOdontoBrain();
+  const { data, savePatient } = useOdontoBrain();
   const { isDoctor } = useClinicRole();
+  const session = useClinicSession();
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState("");
+  const [editing, setEditing] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
   const createDialog = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState(false);
@@ -40,27 +44,35 @@ export default function PatientsPage() {
   const overdue = receivables.filter((entry) => entry.dueOn < today);
   const images = quotes.filter((quote) => quote.panoramic.source);
 
-  async function add(event: FormEvent<HTMLFormElement>) {
+  function openEditor(edit: boolean) {
+    setEditing(edit);
+    setError(null);
+    createDialog.current?.showModal();
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const fields = new FormData(form);
     setPending(true);
-    const result = await createPatient({
+    const result = await savePatient({
       name: String(fields.get("name")), phone: String(fields.get("phone")),
       birthDate: String(fields.get("birthDate") ?? "") || undefined,
       lastCleaningDate: String(fields.get("lastCleaningDate") ?? "") || undefined,
       whatsappOptIn: fields.has("whatsapp"), notes: String(fields.get("notes") ?? ""),
-    });
+    }, editing ? selectedId : undefined);
     setPending(false);
     setError(result);
-    if (!result) { form.reset(); setSearch(""); createDialog.current?.close(); }
+    if (!result) { form.reset(); if (!editing) setSearch(""); createDialog.current?.close(); }
   }
+
+  const draft = editing ? selected : undefined;
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Pacientes</h1>
-        <button type="button" className="button-primary" onClick={() => { setError(null); createDialog.current?.showModal(); }}><Plus size={17} strokeWidth={1.75} /> Novo paciente</button>
+        <div className="flex flex-wrap gap-2"><DataImporterModal kind="patients" /><button type="button" className="button-primary" onClick={() => openEditor(false)}><Plus size={17} strokeWidth={1.75} /> Novo paciente</button></div>
       </div>
       <label className="relative block max-w-md">
         <Search size={18} strokeWidth={1.75} aria-hidden="true" className="pointer-events-none absolute top-2.5 left-3 text-slate-500" />
@@ -97,7 +109,16 @@ export default function PatientsPage() {
               <button type="button" aria-label="Fechar ficha" className="rounded-lg p-2 hover:bg-slate-100" onClick={() => drawer.current?.close()}><X size={19} strokeWidth={1.75} /></button>
             </div>
             <div className="space-y-5 p-5">
-              <Link href={`/odontograma?paciente=${encodeURIComponent(selected.id)}`} className="button-secondary">Abrir odontograma</Link>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="button-secondary" onClick={() => openEditor(true)}>Editar dados</button>
+                {canUseFeature(session, "studio") && <Link href={`/orcamentos?paciente=${encodeURIComponent(selected.id)}`} className="button-secondary">Novo orçamento / Raio-X</Link>}
+              </div>
+              <dl className="grid gap-2 rounded-lg border border-card-border p-4 text-sm">
+                <div><dt className="font-medium">Nascimento</dt><dd>{selected.birthDate ? formatShortDate(selected.birthDate) : "Não informado"}</dd></div>
+                <div><dt className="font-medium">Última limpeza</dt><dd>{selected.lastCleaningDate ? formatShortDate(selected.lastCleaningDate) : "Não informada"}</dd></div>
+                <div><dt className="font-medium">Contato por WhatsApp</dt><dd>{selected.whatsappOptIn ? "Autorizado" : "Não autorizado"}</dd></div>
+                {selected.notes && <div><dt className="font-medium">Anotações clínicas</dt><dd className="whitespace-pre-wrap break-words">{selected.notes}</dd></div>}
+              </dl>
               {isDoctor && <PlanGate feature="receivables"><section className="surface-card rounded-lg p-4">
                 <h3 className="font-semibold">Saldo financeiro</h3>
                 <div className="mt-3 grid grid-cols-2 gap-2 text-sm tabular-nums">
@@ -127,18 +148,18 @@ export default function PatientsPage() {
           </>
         )}
       </dialog>
-      <OperationDialog ref={createDialog} title="Novo paciente" headingId="new-patient-title" onClose={() => createDialog.current?.close()}>
-        <form onSubmit={add} className="grid gap-3 p-5">
-          <label className="form-label">Nome completo<input name="name" className="field" maxLength={100} required /></label>
-          <label className="form-label">Telefone<input name="phone" className="field" type="tel" maxLength={32} /></label>
+      <OperationDialog ref={createDialog} title={editing ? "Editar dados do paciente" : "Novo paciente"} headingId="new-patient-title" onClose={() => createDialog.current?.close()}>
+        <form key={draft?.id ?? "new"} onSubmit={submit} className="grid gap-3 p-5">
+          <label className="form-label">Nome completo<input name="name" className="field" maxLength={100} defaultValue={draft?.name} required /></label>
+          <label className="form-label">Telefone<input name="phone" className="field" type="tel" maxLength={32} defaultValue={draft?.phone} /></label>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="form-label">Data de nascimento<CalendarField name="birthDate" max={today} /></label>
-            <label className="form-label">Última limpeza<CalendarField name="lastCleaningDate" max={today} /></label>
+            <label className="form-label">Data de nascimento<CalendarField aria-label="Data de nascimento" name="birthDate" defaultValue={draft?.birthDate} max={today} /></label>
+            <label className="form-label">Última limpeza<CalendarField aria-label="Última limpeza" name="lastCleaningDate" defaultValue={draft?.lastCleaningDate} max={today} /></label>
           </div>
-          <label className="form-label">Anotações<textarea name="notes" className="field" maxLength={2400} /></label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="whatsapp" defaultChecked className="accent-primary" /> Autoriza contato por WhatsApp</label>
+          <label className="form-label">Observações clínicas<textarea aria-label="Observações clínicas" name="notes" className="field" maxLength={2400} defaultValue={draft?.notes} /></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="whatsapp" defaultChecked={draft?.whatsappOptIn ?? true} className="accent-primary" /> Autoriza contato por WhatsApp</label>
           <OperationFeedback error={error} />
-          <button type="submit" className="button-primary justify-self-end" disabled={pending}>Cadastrar paciente</button>
+          <button type="submit" className="button-primary justify-self-end" disabled={pending}>{editing ? "Salvar dados" : "Cadastrar paciente"}</button>
         </form>
       </OperationDialog>
     </div>

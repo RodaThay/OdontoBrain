@@ -1,20 +1,22 @@
 "use client";
 
+import { CustomSelect, SelectOption } from "@/components/ui/CustomSelect";
 import { Bell, MessageSquare, Send, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import type { ClinicProfile } from "@/lib/clinic-access";
+import { canEditAgenda, type ClinicProfile } from "@/lib/clinic-access";
 import { clinicDate } from "@/lib/demo-format";
 import { clinicAddress, clinicRecipients, doctorAddress, type RecipientId } from "@/store/clinic-collaboration";
+import { useClinicSession } from "@/store/clinic-profile";
 import { useOdontoBrain } from "@/store/odontobrain-context";
 
 const quickReplies = ["Pode liberar o próximo", "Solicitar apoio na sala"];
 const messageTime = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
-function playChime(context: AudioContext) {
+function playChime(context: AudioContext, delay = 0) {
   if (context.state !== "running") return;
   const oscillator = context.createOscillator();
   const volume = context.createGain();
-  const start = context.currentTime;
+  const start = context.currentTime + delay;
   oscillator.frequency.setValueAtTime(660, start);
   oscillator.frequency.setValueAtTime(880, start + 0.12);
   volume.gain.setValueAtTime(0.001, start);
@@ -28,6 +30,7 @@ function playChime(context: AudioContext) {
 
 export function ClinicCommunications({ profile }: { profile: ClinicProfile }) {
   const { data, sendClinicMessage, readClinicMessages, resolveAlert, sendReceptionAlert } = useOdontoBrain();
+  const editable = canEditAgenda(useClinicSession());
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
@@ -39,9 +42,12 @@ export function ClinicCommunications({ profile }: { profile: ClinicProfile }) {
   const [notice, setNotice] = useState("");
   const panelEnd = useRef<HTMLDivElement>(null);
   const audio = useRef<AudioContext | null>(null);
+  const incoming = useRef<Set<string> | null>(null);
   const heard = useRef(new Set<string>());
-  const address = data && clinicAddress(data, profile);
-  const contacts = data ? clinicRecipients(data).filter(({ id }) => id !== address) : [];
+  const address = data && clinicAddress(profile);
+  const recipients = data ? clinicRecipients(data) : [];
+  const ownLabel = recipients.find(({ id }) => id === address)?.label;
+  const contacts = recipients.filter(({ id }) => id !== address);
   const contact = contacts.find(({ id }) => id === contactId) ?? contacts.find(({ role }) => role === "secretary") ?? contacts[0];
   const channel = contact?.id;
   const messages = data?.clinicMessages;
@@ -70,6 +76,16 @@ export function ClinicCommunications({ profile }: { profile: ClinicProfile }) {
     if (sound && audio.current && pendingAlerts.some(({ id }) => !heard.current.has(id))) playChime(audio.current);
     heard.current = new Set(pendingAlerts.map(({ id }) => id));
   }, [pendingAlerts, sound]);
+
+  useEffect(() => {
+    if (!address || !data) return;
+    const next = new Set((messages ?? []).filter(({ recipient }) => recipient === address).map(({ id }) => id));
+    const previous = incoming.current;
+    incoming.current = next;
+    const context = audio.current;
+    if (!previous || !sound || !context) return;
+    [...next].filter((id) => !previous.has(id)).forEach((_, index) => playChime(context, index * 0.42));
+  }, [address, data, messages, sound]);
 
   useEffect(() => () => { void audio.current?.close().catch(() => undefined); }, []);
 
@@ -120,7 +136,7 @@ export function ClinicCommunications({ profile }: { profile: ClinicProfile }) {
           {pendingAlerts.map((alert) => {
             const appointment = data?.appointments.find(({ id }) => id === alert.appointmentId);
             if (!appointment || appointment.status !== "waiting") return null;
-            const patient = data?.patients.find(({ id }) => id === appointment.patientId);
+            const patient = data?.patients.find(({ id }) => id === appointment.patientId)?.name ?? data?.agendaPatientNames?.[appointment.patientId];
             const procedure = data?.procedures.find(({ id }) => id === appointment.procedureId)?.name ?? appointment.procedureName;
             return (
               <div key={alert.id} className="surface-card rounded-lg border-l-4 border-l-primary p-4 shadow-md">
@@ -128,7 +144,7 @@ export function ClinicCommunications({ profile }: { profile: ClinicProfile }) {
                   <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-800"><Bell size={16} strokeWidth={1.75} aria-hidden="true" /></span>
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-teal-800">Paciente chegou na recepção</p>
-                    <p className="mt-0.5 text-sm font-semibold">Paciente {patient?.name ?? ""} está na recepção aguardando atendimento.</p>
+                    <p className="mt-0.5 text-sm font-semibold">Paciente {patient ?? ""} está na recepção aguardando atendimento.</p>
                     <p className="mt-1 text-xs text-slate-600 tabular-nums">{alert.sentAt ? `Aviso às ${messageTime.format(new Date(alert.sentAt))} · ` : ""}Consulta às {appointment.time}{procedure ? ` · ${procedure}` : ""}</p>
                   </div>
                 </div>
@@ -148,33 +164,31 @@ export function ClinicCommunications({ profile }: { profile: ClinicProfile }) {
             <div className="flex items-start justify-between gap-3 border-b border-card-border px-3.5 py-3">
               <h2 className="text-sm font-semibold">Comunicação Interna</h2>
               <div className="flex gap-1">
-                {profile.role === "doctor" && (
-                  <button type="button" aria-label={sound ? "Desativar som da recepção" : "Ativar som da recepção"} aria-pressed={sound} className="rounded-md p-1.5 text-teal-800 hover:bg-teal-50" onClick={() => void toggleSound()}>
-                    {sound ? <Volume2 size={17} strokeWidth={1.75} /> : <VolumeX size={17} strokeWidth={1.75} />}
-                  </button>
-                )}
+                <button type="button" aria-label={sound ? "Desativar som das mensagens" : "Ativar som das mensagens"} aria-pressed={sound} className="rounded-md p-1.5 text-teal-800 hover:bg-teal-50" onClick={() => void toggleSound()}>
+                  {sound ? <Volume2 size={17} strokeWidth={1.75} /> : <VolumeX size={17} strokeWidth={1.75} />}
+                </button>
                 <button type="button" aria-label="Fechar comunicação" className="rounded-md p-1.5 hover:bg-slate-100" onClick={() => setOpen(false)}><X size={18} strokeWidth={1.75} /></button>
               </div>
             </div>
             <label className="form-label border-b border-card-border px-3 py-2">Para:
-              <select className="field" value={channel ?? ""} onChange={(event) => {
-                setContactId(event.target.value as RecipientId);
+              <CustomSelect className="" value={channel ?? ""} onValueChange={(value) => {
+                setContactId(value as RecipientId);
                 setDraft("");
                 setError("");
                 setNotice("");
               }}>
                 {contacts.map(({ id, label }) => {
                   const count = inbox.filter(({ sender }) => sender === id).length;
-                  return <option key={id} value={id}>{label}{count > 0 ? ` (${count} ${count === 1 ? "não lida" : "não lidas"})` : ""}</option>;
+                  return <SelectOption key={id} value={id}>{label}{count > 0 ? ` (${count} ${count === 1 ? "não lida" : "não lidas"})` : ""}</SelectOption>;
                 })}
-              </select>
+              </CustomSelect>
             </label>
             <div role="log" aria-label="Mensagens da conversa" className="min-h-15 flex-1 space-y-2.5 overflow-y-auto bg-slate-50/70 p-3">
               {!thread.length && <p className="text-sm text-slate-600">Nenhuma mensagem nesta conversa.</p>}
               {thread.map((message) => (
                 <div key={message.id} className={`flex ${message.sender === address ? "justify-end" : "justify-start"}`}>
                   <div className={`max-w-[88%] rounded-lg border border-card-border px-2.5 py-1.5 ${message.sender === address ? "bg-teal-50" : "bg-white"}`}>
-                    <p className="mb-0.5 flex items-center gap-2 text-[11px] font-medium text-slate-600">{message.sender === address ? "Você" : contact?.label} <time className="tabular-nums" dateTime={message.sentAt}>{messageTime.format(new Date(message.sentAt))}</time></p>
+                    <p className="mb-0.5 flex items-center gap-2 text-[11px] font-medium text-slate-600">{message.sender === address ? ownLabel : contact?.label} <time className="tabular-nums" dateTime={message.sentAt}>{messageTime.format(new Date(message.sentAt))}</time></p>
                     <p className="text-sm break-words whitespace-pre-wrap">{message.text}</p>
                   </div>
                 </div>
@@ -182,13 +196,13 @@ export function ClinicCommunications({ profile }: { profile: ClinicProfile }) {
               <div ref={panelEnd} />
             </div>
             <div className="space-y-2 border-t border-card-border p-3">
-              {profile.role === "secretary" && contact?.role === "doctor" && (
+              {editable && profile.role === "secretary" && contact?.role === "doctor" && (
                 <form className="grid gap-1.5 border-b border-card-border pb-2" onSubmit={alertReception}>
                   <label className="form-label text-xs">Paciente na recepção
-                    <select className="field" required value={appointmentId} onChange={(event) => setAppointmentId(event.target.value)}>
-                      <option value="">Selecione uma consulta de hoje</option>
-                      {arrivals.map(({ id, patientId, time }) => <option key={id} value={id}>{time} · {data?.patients.find((patient) => patient.id === patientId)?.name}</option>)}
-                    </select>
+                    <CustomSelect className="" required value={appointmentId} onValueChange={(value) => setAppointmentId(value)}>
+                      <SelectOption value="">Selecione uma consulta de hoje</SelectOption>
+                      {arrivals.map(({ id, patientId, time }) => <SelectOption key={id} value={id}>{time} · {data?.patients.find((patient) => patient.id === patientId)?.name ?? data?.agendaPatientNames?.[patientId]}</SelectOption>)}
+                    </CustomSelect>
                   </label>
                   <button type="submit" className="button-secondary min-h-8 justify-self-start text-xs disabled:opacity-50" disabled={sending || !appointmentId}>
                     <Bell size={15} strokeWidth={1.75} /> Paciente chegou na recepção

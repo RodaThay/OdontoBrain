@@ -199,8 +199,6 @@
 .mk-faq details:last-child { border-bottom: 1px solid var(--mk-line); }
 .mk-faq summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 15px 0; list-style: none; color: var(--mk-ink); font-size: 14px; font-weight: 650; cursor: pointer; }
 .mk-faq summary::-webkit-details-marker { display: none; }
-.mk-faq summary svg { flex-shrink: 0; transition: transform .2s; }
-.mk-faq details[open] svg { transform: rotate(45deg); }
 .mk-faq details p { padding-bottom: 15px; color: var(--mk-muted); font-size: 14px; line-height: 1.65; }
 .mk-footer { overflow: hidden; padding-top: 44px; background: var(--mk-ink); color: #f4fbfc; }
 .mk-footer-grid { display: grid; grid-template-columns: 1.3fr .65fr .65fr; gap: clamp(15px, 4vw, 64px); }
@@ -244,4 +242,56 @@
   .marketing-site *, .marketing-site *::before, .marketing-site *::after { transition-duration: 0s !important; }
   .mk-hero-sticky { position: relative; top: 0; }
   .mk-hero-visual { min-height: 0; }
+}
+
+.mk-theme-toggle {
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  color: #F1F5F9;
+}
+
+.mk-theme-toggle.theme-toggle-to-dark { display: grid; }
+.dark .mk-theme-toggle.theme-toggle-to-dark { display: none; }
+.mk-theme-toggle:hover { background: rgb(255 255 255 / 12%); }
+
+@media screen {
+  .dark .marketing-site {
+    --mk-ink: #F1F5F9;
+    --mk-ocean: #38BDF8;
+    --mk-ice: #16202C;
+    --mk-line: #22303E;
+    --mk-text: #F1F5F9;
+    --mk-muted: #94A3B8;
+    background: #0B1118;
+  }
+
+  .dark .mk-navbar { background: rgb(17 25 34 / 96%); border-color: #22303E; }
+  .dark .mk-hero {
+    background: radial-gradient(ellipse at 50% 20%, rgb(37 137 168 / 24%), transparent 60%),
+      linear-gradient(180deg, #132A39, #111922 45%, #0B1118 98%);
+  }
+
+  .dark :is(.mk-hero-window, .mk-stage-window, .mk-pricing-card, .mk-billing input:checked + span, .mk-button-outline, .mk-chat-messages p) {
+    background: #111922;
+    border-color: #22303E;
+  }
+
+  .dark .mk-pricing-card-featured, .dark .mk-button-outline:hover { border-color: var(--mk-ocean); }
+  .dark :is(.mk-window-bar, .mk-preview-sidebar, .mk-demo-zoom, .mk-panel-total, .mk-minute, .mk-chat .mk-demo-toolbar, .mk-pricing-featured-badge, .mk-chat-avatar, .mk-avatar) {
+    background: #16202C;
+    border-color: #22303E;
+  }
+
+  .dark .mk-chat-messages { background: radial-gradient(#22303E 1px, transparent 1px) 0 0 / 17px 17px, #0B1118; }
+  .dark .mk-chat-messages .mk-chat-outbound { background: #142E32; }
+  .dark :is(.mk-kicker, .mk-stars) { color: #38BDF8; }
+  .dark :is(.mk-window-bar, .mk-chat-messages small) { color: #94A3B8; }
+  .dark .mk-window-bar button:hover { background: #22303E; }
+  .dark .mk-preview-chart > div { background: repeating-linear-gradient(0deg, #111922 0 20px, #22303E 20px 21px); }
+  .dark .mk-team-grid div { border-color: #22303E; }
+  .dark .mk-button-light { color: #0D4359; }
+  .dark .mk-button-dark { background: #2589A8; color: #0B1118; }
+  .dark .mk-button-dark:hover { background: #17647C; color: #F1F5F9; }
+  .dark .mk-footer { background: #111922; border-top: 1px solid #22303E; }
 }

@@ -8,6 +8,9 @@ export type InventoryItem = {
   quantity: number;
   minimum: number;
   unitCost: number;
+  category?: string;
+  unit?: string;
+  supplier?: string;
   expiresOn: string;
   registeredOn?: string;
   status?: "active" | "partiallyDiscarded" | "discarded";
@@ -21,7 +24,7 @@ export const movementLabels = {
 };
 export type StockMovementInput = { kind: Exclude<keyof typeof movementLabels, "opening">; quantity: number; date: string };
 export type InventoryMovement = { id: string; itemId: string; itemName: string; kind: keyof typeof movementLabels; quantity: number; date: string };
-export type StockItemInput = Pick<InventoryItem, "name" | "minimum" | "expiresOn"> & { registeredOn: string; unitCost?: number };
+export type StockItemInput = Pick<InventoryItem, "name" | "minimum" | "expiresOn" | "category" | "unit" | "supplier"> & { registeredOn: string; unitCost?: number };
 
 export function saveStockItem(data: DemoData, details: StockItemInput, itemId?: string, openingQuantity = 0): DemoData | string {
   const { minimum, expiresOn, registeredOn } = details;
@@ -29,11 +32,11 @@ export function saveStockItem(data: DemoData, details: StockItemInput, itemId?: 
   const item = data.inventory.find(({ id }) => id === itemId);
   if (itemId && !item) return "Material não encontrado.";
   const unitCost = details.unitCost ?? item?.unitCost ?? 0;
-  if (!name || !validDate(expiresOn) || !validDate(registeredOn) ||
+  if (!name || (expiresOn !== "" && !validDate(expiresOn)) || !validDate(registeredOn) ||
     ![minimum, openingQuantity].every((value) => Number.isSafeInteger(value) && value >= 0) || !Number.isFinite(unitCost) || unitCost < 0) {
     return "Informe o material, datas válidas, quantidades inteiras e um valor unitário válido.";
   }
-  const updated = { ...item, id: item?.id ?? uniqueId(), name, quantity: item?.quantity ?? openingQuantity, minimum, unitCost, expiresOn, registeredOn };
+  const updated = { ...item, id: item?.id ?? uniqueId(), name, quantity: item?.quantity ?? openingQuantity, minimum, unitCost, expiresOn, registeredOn, category: details.category ?? item?.category, unit: details.unit ?? item?.unit, supplier: details.supplier ?? item?.supplier };
   const movements = data.inventoryMovements ?? [];
   const inventoryMovements = item
     ? movements.map((movement) => movement.itemId === item.id && movement.kind === "opening" ? { ...movement, date: registeredOn } : movement)

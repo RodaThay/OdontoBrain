@@ -1,5 +1,7 @@
 "use client";
 
+import { DataImporterModal } from "@/components/ui/DataImporterModal";
+import { CustomSelect, SelectOption } from "@/components/ui/CustomSelect";
 import { Archive, CalendarClock, CircleAlert, Minus, Pencil, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { CalendarField } from "@/components/ui/CalendarField";
@@ -40,7 +42,7 @@ export default function InventoryPage() {
     ...item,
     value: item.quantity * item.unitCost,
     below: item.status !== "discarded" && item.quantity < item.minimum,
-    expired: item.quantity > 0 && item.expiresOn < today,
+    expired: item.quantity > 0 && !!item.expiresOn && item.expiresOn < today,
     expiring: item.quantity > 0 && item.expiresOn >= today && item.expiresOn <= cutoff,
     discarded: item.status === "discarded" || discardedItems.has(item.id),
   }));
@@ -100,7 +102,7 @@ export default function InventoryPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Estoque</h1>
-        <button type="button" className="button-primary" onClick={() => openEditor({ type: "item" })}><Plus size={17} strokeWidth={1.75} /> Novo material</button>
+        <div className="flex flex-wrap gap-2"><DataImporterModal kind="stock" /><button type="button" className="button-primary" onClick={() => openEditor({ type: "item" })}><Plus size={17} strokeWidth={1.75} /> Novo material</button></div>
       </div>
       <div className={`grid gap-3 sm:grid-cols-2 ${isDoctor ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
         {isDoctor && <MetricCard label="Valor em Estoque" icon={Archive} value={money(sumMoney(inventory.map(({ value }) => value)))} />}
@@ -118,8 +120,8 @@ export default function InventoryPage() {
             <tbody>
               {!inventory.length && <tr><td colSpan={isDoctor ? 8 : 7} className="text-slate-600">Nenhum material cadastrado.</td></tr>}
               {inventory.map((item) => <tr key={item.id}>
-                <td className="font-medium">{item.name}</td><td className="font-semibold tabular-nums">{item.quantity}</td><td className="tabular-nums">{item.minimum}</td>
-                <td className="whitespace-nowrap tabular-nums"><time dateTime={item.expiresOn}>{formatShortDate(item.expiresOn)}</time></td>
+                <td className="font-medium">{item.name}{(item.category || item.supplier) && <span className="block text-xs font-normal text-slate-600">{[item.category, item.supplier].filter(Boolean).join(" · ")}</span>}</td><td className="font-semibold tabular-nums">{item.quantity}{item.unit ? " " + item.unit : ""}</td><td className="tabular-nums">{item.minimum}</td>
+                <td className="whitespace-nowrap tabular-nums"><time dateTime={item.expiresOn}>{item.expiresOn ? formatShortDate(item.expiresOn) : "—"}</time></td>
                 <td className="whitespace-nowrap tabular-nums">{item.registeredOn ? <time dateTime={item.registeredOn}>{formatShortDate(item.registeredOn)}</time> : "—"}</td>
                 {isDoctor && <td className="text-right whitespace-nowrap tabular-nums">{money(item.unitCost)}</td>}
                 <td><div className="flex flex-wrap gap-1.5">
@@ -167,17 +169,17 @@ export default function InventoryPage() {
               {!editor.item && <label className="form-label">Quantidade inicial<input name="quantity" type="number" className="field" min={0} required defaultValue={0} /></label>}
               <label className="form-label">Estoque mínimo<input name="minimum" type="number" className="field" min={0} required defaultValue={editor.item?.minimum ?? 0} /></label>
               {isDoctor && <label className="form-label">Valor unitário (R$)<input name="unitCost" className="field" type="number" min={0} step=".01" required defaultValue={editor.item?.unitCost ?? 0} /></label>}
-              <label className="form-label">Validade<CalendarField name="expiresOn" aria-label="Validade" required defaultValue={editor.item?.expiresOn} /></label>
+              <label className="form-label">Validade<CalendarField name="expiresOn" aria-label="Validade" defaultValue={editor.item?.expiresOn} /></label>
               <label className="form-label">Data de lançamento<CalendarField name="registeredOn" aria-label="Data de lançamento" required defaultValue={editor.item?.registeredOn ?? today} /></label>
             </div>
           </> : <>
             <p className="text-sm font-medium">{editor.type === "date" ? editor.movement.itemName : editor.item.name}</p>
             {editor.type === "movement" && <>
-              <label className="form-label">Tipo de movimentação<select name="kind" className="field" defaultValue={editor.kind}>
-                {editor.kind === "entry" ? <option value="entry">Entrada</option> : <>
-                  <option value="exit">Saída</option><option value="discard">Descarte / Vencido</option>
+              <label className="form-label">Tipo de movimentação<CustomSelect name="kind" className="" defaultValue={editor.kind}>
+                {editor.kind === "entry" ? <SelectOption value="entry">Entrada</SelectOption> : <>
+                  <SelectOption value="exit">Saída</SelectOption><SelectOption value="discard">Descarte / Vencido</SelectOption>
                 </>}
-              </select></label>
+              </CustomSelect></label>
               <label className="form-label">Quantidade<input name="quantity" className="field" type="number" min={1} max={editor.kind === "entry" ? undefined : editor.item.quantity} required defaultValue={editor.kind === "discard" ? editor.item.quantity : 1} /></label>
             </>}
             <label className="form-label">Data da movimentação<CalendarField name="date" aria-label="Data da movimentação" required defaultValue={editor.type === "date" ? editor.movement.date : today} /></label>

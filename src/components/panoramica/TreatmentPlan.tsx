@@ -1,3 +1,4 @@
+import { CustomSelect, SelectOption, SelectGroup } from "@/components/ui/CustomSelect";
 import { Check, Plus, X } from "lucide-react";
 import { NumberField } from "@/components/ui/NumberField";
 import { pricingSpecialties, tablePrice } from "@/lib/calculations/pricing";
@@ -72,24 +73,24 @@ export function TreatmentPlan({ items, locked, onChange, showValues = true, cata
                   </td>
                   <td>
                     <span className={locked ? undefined : "hidden print:inline"}>{item.specialty}</span>
-                    {!locked && <select aria-label={`Especialidade, linha ${row}`} className="field min-w-30 print:hidden" value={item.specialty} onChange={(event) => update(item.id, { specialty: event.target.value as TreatmentItem["specialty"] })}>
-                      {specialties.map((specialty) => <option key={specialty}>{specialty}</option>)}
-                    </select>}
+                    {!locked && <CustomSelect aria-label={`Especialidade, linha ${row}`} className=" min-w-30 print:hidden" value={item.specialty} onValueChange={(value) => update(item.id, { specialty: value as TreatmentItem["specialty"] })}>
+                      {specialties.map((specialty) => <SelectOption key={specialty} value={specialty}>{specialty}</SelectOption>)}
+                    </CustomSelect>}
                   </td>
                   <td>
                     <span className={locked ? undefined : "hidden print:inline"}>{item.procedure || "—"}</span>
                     {!locked && <div className="space-y-1.5 print:hidden">
                       <input type="text" aria-label={`Procedimento, linha ${row}`} autoComplete="off" value={item.procedure}
                         maxLength={160} placeholder="Digite o procedimento" className="field min-w-36" onChange={(event) => update(item.id, { procedure: event.target.value })} />
-                      {groups.length > 0 && <select aria-label={`Escolher do catálogo, linha ${row}`} className="field min-w-36 max-w-56" value="" onChange={(event) => {
-                        const selected = catalog.find(({ id }) => id === event.target.value);
+                      {groups.length > 0 && <CustomSelect aria-label={`Escolher do catálogo, linha ${row}`} className=" min-w-36 max-w-56" value="" onValueChange={(value) => {
+                        const selected = catalog.find(({ id }) => id === value);
                         if (selected) update(item.id, { procedure: selected.name, specialty: selected.specialty, amount: tablePrice(selected.desiredPrice, discountRate) });
                       }}>
-                        <option value="">Escolher do catálogo</option>
-                        {groups.map(({ specialty, procedures }) => <optgroup key={specialty} label={specialty}>
-                          {procedures.map((procedure) => <option key={procedure.id} value={procedure.id}>{procedure.name} · {money(tablePrice(procedure.desiredPrice, discountRate))}</option>)}
-                        </optgroup>)}
-                      </select>}
+                        <SelectOption value="">Escolher do catálogo</SelectOption>
+                        {groups.map(({ specialty, procedures }) => <SelectGroup key={specialty} label={specialty}>
+                          {procedures.map((procedure) => <SelectOption key={procedure.id} value={procedure.id}>{procedure.name} · {money(tablePrice(procedure.desiredPrice, discountRate))}</SelectOption>)}
+                        </SelectGroup>)}
+                      </CustomSelect>}
                     </div>}
                   </td>
                   <td>

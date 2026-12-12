@@ -68,7 +68,7 @@ export function changeLabStatus(data: DemoData, id: string, status: LabStatus): 
 }
 
 export function addLabJob(data: DemoData, job: Omit<DemoData["labJobs"][number], "id">): DemoData | string {
-  if (!job.description.trim() || !job.laboratory.trim() || !validDate(job.dueOn) || !data.patients.some(({ id }) => id === job.patientId) ||
+  if (!job.description.trim() || !job.laboratory.trim() || !validDate(job.dueOn) || !data.patients.some(({ id }) => id === job.patientId) && !data.agendaPatientNames?.[job.patientId] ||
     !Object.hasOwn(labStatusLabels, job.status)) {
     return "Informe a peça, o paciente, o laboratório e um prazo válido.";
   }
@@ -94,7 +94,7 @@ export function saveProcedure(data: DemoData, procedure: Omit<Procedure, "id">, 
   if (!name.trim() || !pricingSpecialties.includes(specialty) || !validMinutes(duration) ||
     ![material, laboratory, currentPrice, desiredPrice, dentistPay.value].every(amount) ||
     !Object.values(rateOverrides).every(percent) || (dentistPay.kind === "percentage" && !percent(dentistPay.value)) ||
-    (dentistPay.kind === "daily" && (!Number.isFinite(dentistPay.hours) || dentistPay.hours < 0.01 || dentistPay.hours > 24 || !validMinutes(dentistPay.minutes)))) {
+    (dentistPay.kind === "daily" && (!Number.isFinite(dentistPay.hours) || dentistPay.hours < 0.01 || dentistPay.hours > 24 || !validMinutes(dentistPay.minutes ?? duration)))) {
     return "Revise o nome, a especialidade, a duração, os custos, os preços e os percentuais.";
   }
   const found = data.procedures.find((item) => item.id === procedureId);

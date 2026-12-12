@@ -14,7 +14,7 @@ const toggles = {
 } as const;
 
 export default function WhatsAppPage() {
-  const { clinicId, memberRole } = useClinicSession();
+  const { clinicId } = useClinicSession();
   const [settings, setSettings] = useState<Row<"whatsapp_automations">>();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -49,7 +49,7 @@ export default function WhatsAppPage() {
       <h1>Agente WhatsApp</h1>
       <form onSubmit={save} className="surface-card max-w-2xl space-y-4 rounded-lg p-5">
         <p className="text-sm text-slate-600">{settings.connection_status === "connected" ? "Instância conectada" : "Instância desconectada"}</p>
-        <fieldset disabled={memberRole !== "owner"} className="space-y-3">
+        <fieldset className="space-y-3">
           <label className="form-label">Nome da instância<input name="instance" className="field" maxLength={100} defaultValue={settings.instance_name} /></label>
           {Object.entries(toggles).map(([key, label]) => <label key={key} className="flex items-center gap-2 text-sm">
             <input type="checkbox" name={key} defaultChecked={settings[key as keyof typeof toggles]} className="accent-primary" />{label}
@@ -58,7 +58,7 @@ export default function WhatsAppPage() {
           <label className="form-label">Mensagem de feriado<textarea name="holiday" className="field" rows={3} maxLength={2000} defaultValue={settings.holiday_template} /></label>
         </fieldset>
         <OperationFeedback error={error} notice={notice} />
-        {memberRole === "owner" && <button type="submit" className="button-primary" disabled={pending}>Salvar preferências</button>}
+        <button type="submit" className="button-primary" disabled={pending}>Salvar preferências</button>
       </form>
     </div>
   );

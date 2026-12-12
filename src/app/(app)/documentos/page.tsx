@@ -1,5 +1,7 @@
 "use client";
 
+import { DataImporterModal } from "@/components/ui/DataImporterModal";
+import { CustomSelect, SelectOption } from "@/components/ui/CustomSelect";
 import { CalendarField } from "@/components/ui/CalendarField";
 import { FileText, Printer } from "lucide-react";
 import { useState } from "react";
@@ -10,10 +12,13 @@ import { SignatureSection } from "@/components/ui/SignatureSection";
 import { documentTemplates, type DocumentKind } from "@/lib/document-templates";
 import { clinicDate, formatShortDate } from "@/lib/demo-format";
 import { blankSignatures, type DocumentDraft } from "@/lib/signatures";
+import { createClient } from "@/lib/supabase/client";
+import type { ImportedDocument } from "@/store/demo-data";
 import { useOdontoBrain } from "@/store/odontobrain-context";
 
 export default function DocumentsPage() {
   const { data, saveDocumentDraft } = useOdontoBrain();
+  const [selectedImport, setSelectedImport] = useState("");
   const [kind, setKind] = useState<DocumentKind>("anamnese");
   const [patientId, setPatientId] = useState("");
   const [dentistId, setDentistId] = useState("");
@@ -28,6 +33,15 @@ export default function DocumentsPage() {
   const draftKey = `${patient?.id ?? ""}:${dentist?.id ?? ""}:${kind}`;
   const draft = drafts[draftKey] ?? data.documentDrafts?.[draftKey] ?? { fields: {}, date: clinicDate(), signatures: blankSignatures() };
   const clinic = data.clinic;
+  const imported = data.importedDocuments ?? [];
+  const selected = imported.find(({ id }) => id === selectedImport);
+
+  async function download(file: ImportedDocument) {
+    if (!file.path) return;
+    const result = await createClient().storage.from("clinic-documents").createSignedUrl(file.path, 60, { download: file.name });
+    if (result.error) { setSaveError("Não foi possível abrir o arquivo."); return; }
+    window.location.assign(result.data.signedUrl);
+  }
 
   async function persist(next: DocumentDraft) {
     setDrafts((current) => ({ ...current, [draftKey]: next }));
@@ -38,16 +52,30 @@ export default function DocumentsPage() {
     <div className="print-report space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
         <div><h1>Documentos</h1><p className="mt-1.5 text-sm text-slate-600">Preencha um modelo e confira a versão que será impressa.</p></div>
-        <button type="button" className="button-primary" onClick={() => window.print()}><Printer size={17} strokeWidth={1.75} /> Imprimir documento</button>
+        <div className="flex flex-wrap gap-2"><DataImporterModal kind="documents" /><button type="button" className="button-primary" onClick={() => window.print()}><Printer size={17} strokeWidth={1.75} /> Imprimir documento</button></div>
       </div>
       <div className="print:hidden"><OperationFeedback error={saveError} /></div>
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,.95fr)_minmax(0,1.2fr)] print:block">
+      {imported.length > 0 && <section className="surface-card rounded-lg p-4 print:hidden">
+        <h2 className="font-semibold">Arquivos e modelos da clínica</h2>
+        <ul className="mt-2 divide-y divide-card-border">{imported.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+          <span className="break-all">{item.name}</span>
+          <button type="button" className="button-secondary" aria-label={(item.path ? "Baixar " : "Visualizar ") + item.name}
+            onClick={() => item.path ? void download(item) : setSelectedImport(item.id)}>{item.path ? "Baixar" : "Visualizar modelo"}</button>
+        </li>)}</ul>
+      </section>}
+      {selected?.content && <article className="surface-card space-y-4 rounded-lg p-5">
+        <header className="flex items-center justify-between gap-2"><h2 className="text-xl font-semibold">{selected.name}</h2>
+          <button type="button" className="button-secondary print:hidden" onClick={() => setSelectedImport("")}>Voltar aos modelos padrão</button>
+        </header>
+        <p className="whitespace-pre-wrap break-words">{selected.content}</p>
+      </article>}
+      {!selected && <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,.95fr)_minmax(0,1.2fr)] print:block">
         <section className="surface-card grid gap-4 rounded-lg p-5 print:hidden" aria-label="Editar documento">
           <h2 className="flex items-center gap-2 font-semibold"><FileText size={18} strokeWidth={1.75} className="text-teal-800" /> Editar documento</h2>
-          <label className="form-label">Modelo<select aria-label="Modelo" value={kind} onChange={(event) => setKind(event.target.value as DocumentKind)} className="field">{Object.entries(documentTemplates).map(([key, item]) => <option key={key} value={key}>{item.title}</option>)}</select></label>
+          <label className="form-label">Modelo<CustomSelect aria-label="Modelo" value={kind} onValueChange={(value) => setKind(value as DocumentKind)} className="">{Object.entries(documentTemplates).map(([key, item]) => <SelectOption key={key} value={key}>{item.title}</SelectOption>)}</CustomSelect></label>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="form-label">Paciente<select aria-label="Paciente" value={patient?.id ?? ""} onChange={(event) => setPatientId(event.target.value)} className="field">{data.patients.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-            <label className="form-label">Dentista<select aria-label="Dentista" value={dentist?.id ?? ""} onChange={(event) => setDentistId(event.target.value)} className="field">{dentists.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <label className="form-label">Paciente<CustomSelect aria-label="Paciente" value={patient?.id ?? ""} onValueChange={(value) => setPatientId(value)} className="">{data.patients.map((item) => <SelectOption key={item.id} value={item.id}>{item.name}</SelectOption>)}</CustomSelect></label>
+            <label className="form-label">Dentista<CustomSelect aria-label="Dentista" value={dentist?.id ?? ""} onValueChange={(value) => setDentistId(value)} className="">{dentists.map((item) => <SelectOption key={item.id} value={item.id}>{item.name}</SelectOption>)}</CustomSelect></label>
           </div>
           <label className="form-label">Data do documento<CalendarField required aria-label="Data do documento" value={draft.date} onValueChange={(date) => date && void persist({ ...draft, date })} /></label>
           <div className="grid gap-3 border-t border-card-border pt-4">
@@ -77,7 +105,7 @@ export default function DocumentsPage() {
           </dl>
           <SignatureSection key={draftKey} value={draft.signatures} onChange={(signatures) => void persist({ ...draft, signatures })} />
         </article>
-      </div>
+      </div>}
     </div>
   );
 }
