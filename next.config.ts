@@ -14,7 +14,7 @@ function isPublicSupabaseKey(key: string) {
 }
 
 const unexpectedVariables = Object.keys(process.env).filter((name) =>
-  name.startsWith("NEXT_PUBLIC_") && !allowedPublicVariables.has(name),
+  name.startsWith("NEXT_PUBLIC_") && !name.startsWith("NEXT_PUBLIC_VERCEL_") && !allowedPublicVariables.has(name),
 );
 if (unexpectedVariables.length) {
   throw new Error("Variáveis públicas fora da lista permitida: " + unexpectedVariables.join(", "));
