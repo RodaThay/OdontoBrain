@@ -1,3 +1,4 @@
+import { isClinicObjectPath, panoramicBucket as bucket, panoramicUrlLifetime } from "@/lib/supabase/private-storage";
 import { createClient } from "@/lib/supabase/client";
 import type { StaffPermissions } from "@/lib/clinic-access";
 import type { ClinicSession } from "@/lib/clinic-session";
@@ -9,7 +10,6 @@ import type { Json, Row } from "@/types/database";
 import type { Appointment, CashCategory, CashEntry, DemoData, FinancialEntry, Patient, Quote } from "./demo-data";
 import { demoFixedCosts, demoProcedures } from "./pricing-seed";
 
-const bucket = "panoramic-exams";
 const time = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 type Supabase = ReturnType<typeof createClient>;
 type Workspace = { data: DemoData; version: number; session: ClinicSession };
@@ -47,8 +47,11 @@ function readPatient(row: Row<"patients">): Patient {
 async function readQuote(row: Row<"budgets">, client: Supabase): Promise<Quote> {
   const details = payload<BudgetDetails>(row.overlays_json);
   const panoramic = details.panoramic ?? newPanoramicPlan();
-  if (row.panoramic_image_url) {
-    const { data } = await client.storage.from(bucket).createSignedUrl(row.panoramic_image_url, 3600);
+  const model = panoramic.source?.kind === "model" ? { kind: "model" as const } : null;
+  panoramic.source = model;
+  if (row.panoramic_image_url && isClinicObjectPath(row.panoramic_image_url, row.clinic_id)) {
+    const { data } = await client.storage.from(bucket).createSignedUrl(row.panoramic_image_url, panoramicUrlLifetime);
+    // Preserve the object reference on a signing failure while ignoring persisted image URLs in overlays_json.
     panoramic.source = { kind: "image", dataUrl: data?.signedUrl ?? "", storagePath: row.panoramic_image_url };
   }
   return {
@@ -113,7 +116,7 @@ export async function loadWorkspace(client: Supabase, session: ClinicSession): P
       financialEntries: financial.map((row) => {
         const detailed = payload<FinancialEntry>(row.details);
         return { ...detailed, id: row.id, amount: row.amount, description: row.description, dueOn: row.due_date,
-          patientId: row.patient_id ?? detailed.patientId ?? "", quoteId: row.budget_id ?? detailed.quoteId,
+          patientId: row.patient_id ?? "", quoteId: row.budget_id ?? undefined,
           billedOn: detailed.billedOn ?? row.due_date, status: detailed.status ?? (row.paid_at ? "received" : "open") };
       }),
       procedures: (payload<Pick<DemoData, "procedures">>(areas.get("pricing")).procedures ?? demoProcedures).map((item) => ({ ...item, specialty: normalizeSpecialty(item.specialty) })),

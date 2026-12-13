@@ -5,6 +5,7 @@ import { useRef, useState, type DragEvent } from "react";
 import { csvTemplate, importDefinitions, isFinanceImport, parseImport, type ImportKind, type ImportRow } from "@/lib/data-import";
 import { canEditAgenda, canUseFeature } from "@/lib/clinic-access";
 import { useClinicRole, useClinicSession } from "@/store/clinic-profile";
+import { plainText } from "@/lib/security/plain-text";
 import { useOdontoBrain } from "@/store/odontobrain-context";
 import { prepareImport } from "@/store/import-data";
 import { compressRadiograph } from "@/components/panoramica/compress-radiograph";
@@ -150,7 +151,7 @@ export function DataImporterModal({ kind, label = "Importar", images = false }: 
                   const index = page * pageSize + offset;
                   return <tr key={index}><td>{index + 1}</td>
                     {fields.map(([key]) => <td key={key}><input aria-label={key + " linha " + (index + 1)} className="field min-w-28" disabled={pending} value={String(row[key] ?? "")}
-                      onChange={(event) => { const value = event.target.value; setRows((current) => current.map((item, position) => position === index ? { ...item, [key]: value } : item)); }} /></td>)}
+                      onChange={(event) => { const value = plainText(event.target.value); setRows((current) => current.map((item, position) => position === index ? { ...item, [key]: value } : item)); }} /></td>)}
                     <td className="min-w-40 text-xs text-slate-700">{rowErrors.get(index + 1) ?? "Válida"}</td>
                   </tr>;
                 })}</tbody>

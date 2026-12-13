@@ -1,3 +1,4 @@
+import { plainText } from "@/lib/security/plain-text";
 import { roleNames, type ClinicProfile, type StaffPermissions } from "@/lib/clinic-access";
 import type { DemoData, Dentist } from "./demo-data";
 
@@ -89,7 +90,7 @@ export function redeemInvite(data: DemoData, token: string, details: Pick<StaffM
 export function addMessage(data: DemoData, profile: ClinicProfile, recipient: RecipientId, value: string): DemoData | string {
   const sender = clinicAddress(profile);
   if (!sender || sender === recipient || !clinicRecipients(data).some(({ id }) => id === recipient)) return "Selecione um destinatário da equipe.";
-  const text = value.trim();
+  const text = plainText(value).trim();
   if (!text || text.length > 500) return "Escreva uma mensagem de até 500 caracteres.";
   const message = { id: uniqueId(), sender, recipient, text, sentAt: new Date().toISOString() };
   return { ...data, clinicMessages: [...(data.clinicMessages ?? []), message] };

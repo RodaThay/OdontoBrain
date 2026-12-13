@@ -1,3 +1,5 @@
+import { plainText } from "@/lib/security/plain-text";
+
 export type ImportValue = string | number | boolean;
 export type ImportRow = Record<string, ImportValue>;
 type Field = readonly [name: string, aliases: string, example: ImportValue];
@@ -46,7 +48,8 @@ export function mapRows(source: Record<string, unknown>[], kind: ImportKind) {
       if (value instanceof Date) {
         if (!Number.isFinite(value.getTime())) throw new Error("Há uma data inválida na planilha.");
         result[key] = value.toISOString().slice(0, key === "data_hora" ? 16 : 10);
-      } else if (["string", "number", "boolean"].includes(typeof value)) result[key] = value as ImportValue;
+      } else if (typeof value === "string") result[key] = plainText(value);
+      else if (typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) result[key] = value;
       else throw new Error("A coluna " + key + " precisa conter um valor simples.");
     }
     return result;

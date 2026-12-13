@@ -17,9 +17,9 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  const { data } = await supabase.auth.getUser();
+  const { data, error } = await supabase.auth.getUser();
   response.headers.set("Cache-Control", "private, no-store");
-  return data.user ? response : redirectToLogin(request, response);
+  return data.user && !error ? response : redirectToLogin(request, response);
 }
 
 function redirectToLogin(request: NextRequest, original: NextResponse) {

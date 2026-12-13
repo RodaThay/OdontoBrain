@@ -1,3 +1,5 @@
+import { plainText } from "@/lib/security/plain-text";
+import { amountField } from "@/lib/security/fields";
 import { clinicDate, validDate } from "@/lib/demo-format";
 import { sumMoney } from "@/lib/calculations/finance";
 import type { DocumentDraft } from "@/lib/signatures";
@@ -88,7 +90,7 @@ export function saveFixedCost(data: DemoData, cost: Omit<FixedCost, "id">, costI
 
 export function saveProcedure(data: DemoData, procedure: Omit<Procedure, "id">, procedureId?: string): DemoData | string {
   const { name, specialty, duration, material, laboratory, currentPrice, desiredPrice, rateOverrides, dentistPay } = procedure;
-  const amount = (value: number) => Number.isFinite(value) && value >= 0 && value <= 999999;
+  const amount = (value: number) => amountField.safeParse(value).success;
   const percent = (value: number) => Number.isFinite(value) && value >= 0 && value <= 100;
   const validMinutes = (value: number) => Number.isInteger(value) && value >= 1 && value <= 480;
   if (!name.trim() || !pricingSpecialties.includes(specialty) || !validMinutes(duration) ||
@@ -115,7 +117,8 @@ export function removeProcedure(data: DemoData, procedureId: string): DemoData {
 }
 
 export function storeDocumentDraft(data: DemoData, key: string, draft: DocumentDraft): DemoData {
-  return { ...data, documentDrafts: { ...data.documentDrafts, [key]: draft } };
+  const fields = Object.fromEntries(Object.entries(draft.fields).map(([label, value]) => [label, plainText(value)]));
+  return { ...data, documentDrafts: { ...data.documentDrafts, [key]: { ...draft, fields } } };
 }
 
 export function editSettings(data: DemoData, clinic: ClinicSettings): DemoData | string {

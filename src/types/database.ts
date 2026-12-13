@@ -32,14 +32,24 @@ export type Database = {
         type: "income" | "expense"; category: string; description: string; amount: number; due_date: string; paid_at: string | null;
         patient_id: string | null; budget_id: string | null; details: Json;
       }>;
+      whatsapp_queue: Table<Scoped & { patient_name: string; category: string; scheduled_for: string; status: "pending" | "processing" | "sent" | "failed"; failure: string | null; error_message: string | null }>;
       whatsapp_automations: Table<Scoped & {
         instance_name: string; connection_status: "disconnected" | "connected"; enable_6m_recall: boolean;
-        enable_holidays: boolean; enable_birthday: boolean; recall_template: string; holiday_template: string;
+        enable_holidays: boolean; enable_birthday: boolean; recall_template: string; holiday_template: string; birthday_template: string;
+        cooldown_minutes: number; message_variations: Json; special_dates: Json; next_send_at: string | null;
       }>;
       clinic_workspace: Table<{ clinic_id: string; area: string; payload: Json }>;
     };
     Views: Record<never, never>;
     Functions: {
+      whatsapp_worker_instances: { Args: { requested_clinic: string | null }; Returns: { clinic_id: string; instance_name: string }[] };
+      whatsapp_update_instance: { Args: { tenant: string; previous_name: string; new_name: string; connected: boolean }; Returns: boolean };
+      whatsapp_reserve_test: { Args: { tenant: string; instance: string }; Returns: boolean };
+      whatsapp_enqueue_worker: { Args: { tenant: string; instance: string; simulate: boolean }; Returns: number };
+      save_whatsapp_preferences: { Args: { preferences: Json }; Returns: undefined };
+      whatsapp_enqueue: { Args: { simulate: boolean }; Returns: { patient_name: string; category: string; scheduled_for: string }[] };
+      whatsapp_claim: { Args: { tenant: string; instance: string }; Returns: { id: string; number: string; message: string }[] };
+      whatsapp_finish: { Args: { job: string; delivered: boolean; reason: string }; Returns: undefined };
       odontobrain_schema_ready: { Args: Record<PropertyKey, never>; Returns: boolean };
       save_clinic_workspace: { Args: { expected_version: number; patch: Json }; Returns: number };
       create_clinic_invite: { Args: { invited_role: MemberRole }; Returns: string };

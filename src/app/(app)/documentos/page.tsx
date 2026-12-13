@@ -12,11 +12,14 @@ import { SignatureSection } from "@/components/ui/SignatureSection";
 import { documentTemplates, type DocumentKind } from "@/lib/document-templates";
 import { clinicDate, formatShortDate } from "@/lib/demo-format";
 import { blankSignatures, type DocumentDraft } from "@/lib/signatures";
+import { clinicDocumentsBucket, documentUrlLifetime, isClinicObjectPath } from "@/lib/supabase/private-storage";
+import { useClinicSession } from "@/store/clinic-profile";
 import { createClient } from "@/lib/supabase/client";
 import type { ImportedDocument } from "@/store/demo-data";
 import { useOdontoBrain } from "@/store/odontobrain-context";
 
 export default function DocumentsPage() {
+  const { clinicId } = useClinicSession();
   const { data, saveDocumentDraft } = useOdontoBrain();
   const [selectedImport, setSelectedImport] = useState("");
   const [kind, setKind] = useState<DocumentKind>("anamnese");
@@ -37,8 +40,11 @@ export default function DocumentsPage() {
   const selected = imported.find(({ id }) => id === selectedImport);
 
   async function download(file: ImportedDocument) {
-    if (!file.path) return;
-    const result = await createClient().storage.from("clinic-documents").createSignedUrl(file.path, 60, { download: file.name });
+    if (!file.path || !isClinicObjectPath(file.path, clinicId)) {
+      setSaveError("Arquivo inválido para esta clínica.");
+      return;
+    }
+    const result = await createClient().storage.from(clinicDocumentsBucket).createSignedUrl(file.path, documentUrlLifetime, { download: file.name });
     if (result.error) { setSaveError("Não foi possível abrir o arquivo."); return; }
     window.location.assign(result.data.signedUrl);
   }

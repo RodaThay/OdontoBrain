@@ -1,3 +1,5 @@
+import { phoneField } from "@/lib/security/fields";
+import { plainText } from "@/lib/security/plain-text";
 import { costCategories, pricingSpecialties, normalizeSpecialty, type CostCategory } from "@/lib/calculations/pricing";
 import { clinicDate, timeInMinutes, validDate } from "@/lib/demo-format";
 import { normalize, type ImportKind, type ImportRow, type ImportValue } from "@/lib/data-import";
@@ -13,7 +15,7 @@ const localTime = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2
 function fail(message: string): never { throw new Error(message); }
 
 function text(row: ImportRow, key: string, required = false, max = 160) {
-  const result = String(row[key] ?? "").trim();
+  const result = plainText(String(row[key] ?? "")).trim();
   if (required && !result) fail("Preencha " + key + ".");
   if (result.length > max) fail(key + " deve ter até " + max + " caracteres.");
   return result;
@@ -154,7 +156,7 @@ function addRow(kind: ImportKind, row: ImportRow, data: DemoData, doctor: boolea
       const lastCleaningDate = date(row, "ultima_limpeza", "");
       if (birthDate > clinicDate() || lastCleaningDate > clinicDate() || (birthDate && lastCleaningDate && lastCleaningDate < birthDate)) fail("Confira as datas do paciente.");
       const phone = text(row, "telefone", false, 32);
-      if (phone && !/^\+?[\d .()-]{6,32}$/.test(phone)) fail("Telefone inválido.");
+      if (!phoneField.safeParse(phone).success) fail("Telefone inválido.");
       return { ...data, patients: [...data.patients, { id, name: text(row, "nome", true, 100), phone, code: "PAC-" + id.slice(0, 8).toUpperCase(), birthDate: birthDate || undefined,
         lastCleaningDate: lastCleaningDate || undefined, whatsappOptIn: consent(row.whatsapp_opt_in), notes: text(row, "observacoes", false, 2400) }] };
     }

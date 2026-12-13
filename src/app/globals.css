@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme static {
   --color-sidebar: #091518;
   --color-sidebar-hover: #12262B;

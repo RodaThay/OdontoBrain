@@ -8,6 +8,9 @@ import type { DocumentDraft } from "@/lib/signatures";
 import { rateLabels, type FixedCost, type PricingParameter } from "@/lib/calculations/pricing";
 import { canEditAgenda, canUseFeature, type StaffPermissions } from "@/lib/clinic-access";
 import type { PlanFeature } from "@/lib/plans";
+import { clinicDocumentsBucket } from "@/lib/supabase/private-storage";
+import { clinicalText, phoneField } from "@/lib/security/fields";
+import { plainText } from "@/lib/security/plain-text";
 import { createClient } from "@/lib/supabase/client";
 import type { MemberRole } from "@/types/database";
 import { type Appointment, type AppointmentStatus, type CashEntry, type DemoData, type FinancialEntry, type LabStatus, type ImportedDocument, type Patient, type Procedure, type Quote } from "./demo-data";
@@ -322,7 +325,7 @@ function createWorkspaceStore(session: ClinicSession) {
     importDocumentFiles: (files: File[]) => enqueue(async () => {
       if (!allowed("documents") || !workspace || !files.length || files.length > 20) return "Importação indisponível para este perfil ou lote.";
       const client = getClient();
-      const storage = client.storage.from("clinic-documents");
+      const storage = client.storage.from(clinicDocumentsBucket);
       const imported: ImportedDocument[] = [];
       const attempted: string[] = [];
       let saving = false;
@@ -335,7 +338,7 @@ function createWorkspaceStore(session: ClinicSession) {
           attempted.push(path);
           const { error } = await storage.upload(path, file, { contentType: documentMimeTypes[extension] });
           if (error) throw error;
-          imported.push({ id, name: file.name.slice(0, 160), path, bytes: file.size });
+          imported.push({ id, name: plainText(file.name).slice(0, 160) || "Documento", path, bytes: file.size });
         }
         saving = true;
         await persist({ ...workspace.data, importedDocuments: [...(workspace.data.importedDocuments ?? []), ...imported] });
@@ -346,15 +349,18 @@ function createWorkspaceStore(session: ClinicSession) {
       }
     }),
     savePatient: (patient: Omit<Patient, "id" | "code">, patientId?: string) => commitOperation((data) => {
-      if (!patient.name.trim() || (patient.birthDate && !validDate(patient.birthDate)) ||
-        (patient.lastCleaningDate && !validDate(patient.lastCleaningDate))) return "Informe um nome e datas válidas.";
-      const updated = { ...patient, name: patient.name.trim() };
+      const name = clinicalText(100).safeParse(patient.name);
+      const notes = clinicalText(2400).safeParse(patient.notes ?? "");
+      const phone = phoneField.safeParse(patient.phone);
+      if (!name.success || !name.data.trim() || !notes.success || !phone.success || (patient.birthDate && !validDate(patient.birthDate)) ||
+        (patient.lastCleaningDate && !validDate(patient.lastCleaningDate))) return "Informe nome, telefone, datas e anotações válidos.";
+      const updated = { ...patient, name: name.data.trim(), notes: notes.data, phone: phone.data };
       if (patientId) {
         if (!data.patients.some(({ id }) => id === patientId)) return "Paciente não encontrado.";
         return { ...data, patients: data.patients.map((existing) => existing.id === patientId ? { ...existing, ...updated } : existing) };
       }
       const id = crypto.randomUUID();
-      return { ...data, patients: [...data.patients, { ...patient, name: patient.name.trim(), id, code: `PAC-${id.slice(0, 8).toUpperCase()}` }] };
+      return { ...data, patients: [...data.patients, { ...updated, id, code: `PAC-${id.slice(0, 8).toUpperCase()}` }] };
     }, "patients"),
     setPricingParameter: (key: PricingParameter, value: number) => commitOperation((data) => {
       const floor = key === "totalHours" ? 0.01 : 0;
