@@ -110,7 +110,7 @@
 .mk-demo-heading, .mk-demo-zoom, .mk-panel-total span, .mk-demo-list dt { display: inline-flex; align-items: center; gap: 6px; }
 .mk-demo-heading { color: var(--mk-ink); font-weight: 650; }
 .mk-demo-zoom { flex-shrink: 0; padding: 4px 7px; border: 1px solid var(--mk-line); border-radius: 5px; background: #f8fafb; color: var(--mk-muted); font-variant-numeric: tabular-nums; font-size: 10px; }
-.mk-radiograph { position: relative; width: 100%; aspect-ratio: 1200 / 480; overflow: hidden; background: #0f172a; }
+.mk-radiograph { position: relative; width: 100%; aspect-ratio: 1200 / 480; overflow: hidden; background: #0b1522; }
 .mk-piece-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px 12px; color: var(--mk-muted); font-size: 10px; }
 .mk-piece-row > :not(:first-child) { padding: 5px 6px; border: 1px solid var(--mk-line); border-radius: 5px; color: var(--mk-ink); }
 .mk-demo-side { display: flex; flex-direction: column; padding: 14px; min-width: 0; }

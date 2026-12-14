@@ -2,10 +2,9 @@
 
 import { motion, useTransform, type MotionValue } from "framer-motion";
 import { Check, Minus, MousePointer2, Plus, ScanLine } from "lucide-react";
-import Image from "next/image";
 import { useId, type ReactNode } from "react";
 import { money } from "@/lib/demo-format";
-import { DentalPieceArtwork, DentalPieceGradients, toothSites } from "./ShowcaseRadiograph";
+import { DentalPieceArtwork, DentalPieceGradients, ShowcaseRadiograph, toothSites } from "./ShowcaseRadiograph";
 import { panoramaSequence, showcaseEase, showcaseTransition } from "./showcaseMotion";
 import { useMarketingReducedMotion } from "./useMarketingReducedMotion";
 
@@ -66,10 +65,9 @@ export function ShowcasePanoramica({ progress, step, children }: { progress: Mot
         </div>
         <div className="mk-radiograph">
           <motion.div className="absolute inset-0" style={{ scale }}>
-            {/* Pano-GH21101912.jpg by Fastsmiles, Wikimedia Commons (CC0). */}
-            <Image src="/images/panoramica-demo.jpg" alt="Radiografia panorâmica usada na demonstração do implante e da coroa"
-              fill sizes="(max-width: 767px) 100vw, 720px" className="object-cover" />
-            <svg className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 1200 480" aria-hidden="true">
+            <svg className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 1200 480" role="img"
+              aria-label="Ilustração de radiografia panorâmica com o dente 16 destacado e espaço para implante no dente 36">
+              <ShowcaseRadiograph id={id} />
               <DentalPieceGradients id={id} />
               {treatments.map((treatment) => <PiecePlacement key={treatment.kind} treatment={treatment} id={id} progress={progress} />)}
             </svg>
