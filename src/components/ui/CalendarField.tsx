@@ -87,9 +87,9 @@ export function CalendarField({ mode = "date", onValueChange, className, min, ma
   const firstYear = Math.floor(year / 12) * 12;
 
   return (
-    <span className="relative block w-full min-w-[168px]">
+    <span className="calendar-field relative block w-full min-w-[168px]">
       <input {...inputProps} ref={inputRef} type={mode} min={min} max={max} disabled={disabled} readOnly={readOnly}
-        className={cn("calendar-field-input field w-full min-w-[168px] rounded-xl border-slate-200 pr-10 tabular-nums focus:border-[#2589A8] focus:ring-[#2589A8]/20", className)}
+        className={cn("calendar-field-input field w-full min-w-[168px] rounded-xl border-slate-200 pr-10 tabular-nums focus:border-[#2589A8] focus:ring-[#2589A8]/20 dark:[color-scheme:dark]", className)}
         onChange={(event) => onValueChange?.(event.target.value)}
         onClick={(event) => { event.preventDefault(); open(); }}
         onKeyDown={(event) => {
@@ -99,8 +99,8 @@ export function CalendarField({ mode = "date", onValueChange, className, min, ma
           }
         }} aria-haspopup="dialog" aria-controls={id} />
       <button type="button" disabled={disabled || readOnly} aria-label={`Abrir calendário${inputProps["aria-label"] ? `: ${inputProps["aria-label"]}` : ""}`}
-        className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md bg-transparent text-slate-500 hover:bg-slate-50 hover:text-[#2589A8]" onClick={(event) => { event.preventDefault(); open(); }}>
-        <Calendar size={17} strokeWidth={1.75} aria-hidden="true" />
+        className="absolute right-2 top-1/2 z-10 grid size-7 -translate-y-1/2 place-items-center rounded-md bg-transparent text-slate-500 hover:bg-slate-50 hover:text-[#2589A8]" onClick={(event) => { event.preventDefault(); open(); }}>
+        <Calendar size={17} strokeWidth={1.75} className="pointer-events-none" aria-hidden="true" />
       </button>
       <div id={id} ref={panel} popover="auto" role="dialog" aria-label={mode === "month" ? "Selecionar competência" : "Selecionar data"}
         className="calendar-popover surface-card fixed inset-auto m-0 overflow-auto rounded-lg p-3 text-slate-900 shadow-lg print:hidden">

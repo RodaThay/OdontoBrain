@@ -2,9 +2,10 @@
 
 import { motion, useTransform, type MotionValue } from "framer-motion";
 import { Check, Minus, MousePointer2, Plus, ScanLine } from "lucide-react";
+import Image from "next/image";
 import { useId, type ReactNode } from "react";
 import { money } from "@/lib/demo-format";
-import { DentalPieceArtwork, ShowcaseRadiograph, toothSites } from "./ShowcaseRadiograph";
+import { DentalPieceArtwork, DentalPieceGradients, toothSites } from "./ShowcaseRadiograph";
 import { panoramaSequence, showcaseEase, showcaseTransition } from "./showcaseMotion";
 import { useMarketingReducedMotion } from "./useMarketingReducedMotion";
 
@@ -63,12 +64,17 @@ export function ShowcasePanoramica({ progress, step, children }: { progress: Mot
           <span className="mk-demo-heading"><ScanLine size={16} strokeWidth={1.75} /> Radiografia panorâmica</span>
           <span className="mk-demo-zoom"><Minus size={13} /> {step > 0 ? "116%" : "100%"} <Plus size={13} /></span>
         </div>
-        <svg className="mk-radiograph" viewBox="0 0 1200 480" role="img" aria-label="Panorâmica ilustrativa com guia e peças nas regiões dos dentes 36 e 16">
-          <motion.g style={{ scale, transformOrigin: "600px 240px", transformBox: "view-box" }}>
-            <ShowcaseRadiograph id={id} />
-            {treatments.map((treatment) => <PiecePlacement key={treatment.kind} treatment={treatment} id={id} progress={progress} />)}
-          </motion.g>
-        </svg>
+        <div className="mk-radiograph">
+          <motion.div className="absolute inset-0" style={{ scale }}>
+            {/* Pano-GH21101912.jpg by Fastsmiles, Wikimedia Commons (CC0). */}
+            <Image src="/images/panoramica-demo.jpg" alt="Radiografia panorâmica usada na demonstração do implante e da coroa"
+              fill sizes="(max-width: 767px) 100vw, 720px" className="object-cover" />
+            <svg className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 1200 480" aria-hidden="true">
+              <DentalPieceGradients id={id} />
+              {treatments.map((treatment) => <PiecePlacement key={treatment.kind} treatment={treatment} id={id} progress={progress} />)}
+            </svg>
+          </motion.div>
+        </div>
         <div className="mk-piece-row"><span>Peças odontológicas</span><span>Implante · 36</span><span>Coroa unitária · 16</span></div>
       </div>
       <div className="mk-demo-side">

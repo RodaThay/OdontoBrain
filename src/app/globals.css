@@ -166,19 +166,31 @@
   }
 }
 
-input[type="date"]::-webkit-calendar-picker-indicator,
-input[type="month"]::-webkit-calendar-picker-indicator,
-input[type="datetime-local"]::-webkit-calendar-picker-indicator {
-  display: none !important;
-  -webkit-appearance: none !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
+.calendar-field-input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset-inline-end: 8px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 @supports not selector(input::-webkit-calendar-picker-indicator) {
-  /* Keep the native date affordance beneath the shared calendar button in Firefox. */
-  .calendar-field-input:is([type="date"], [type="month"]) {
+  .calendar-field-input {
     padding-inline-end: 0;
+  }
+
+  /* Mask the native Firefox indicator beneath the custom trigger. */
+  .calendar-field:has(.calendar-field-input[type="date"])::after {
+    content: "";
+    position: absolute;
+    inset: 1px 1px 1px auto;
+    width: 36px;
+    border-radius: 0 11px 11px 0;
+    background-color: var(--color-card);
+    pointer-events: none;
+  }
+
+  .dark .calendar-field:has(.calendar-field-input[type="date"])::after {
+    background-color: #16202C;
   }
 }
 
