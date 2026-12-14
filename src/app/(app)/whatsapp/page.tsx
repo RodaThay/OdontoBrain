@@ -70,9 +70,12 @@ function Agent({ settings }: { settings: Row<"whatsapp_automations"> }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [queueError, setQueueError] = useState("");
+  const [processFeedback, setProcessFeedback] = useState({ error: "", notice: "" });
+  const [processing, setProcessing] = useState(false);
   const [action, setAction] = useState<"save" | "simulate" | "enqueue" | null>(null);
   const [clipboardMessage, setClipboardMessage] = useState("");
   const editors = useRef<(HTMLTextAreaElement | null)[]>([]);
+  const queueRequest = useRef(false);
   const key = campaign === "holiday" && holiday ? "holiday:" + holiday : campaign;
   const messages = variations[key] ?? (key.startsWith("holiday:") ? variations.holiday : [""]);
   const remaining = now && nextSend ? Math.max(0, Math.ceil((Date.parse(nextSend) - now) / 1000)) : 0;
@@ -103,6 +106,50 @@ function Agent({ settings }: { settings: Row<"whatsapp_automations"> }) {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => { window.clearInterval(interval); window.clearInterval(timer); };
   }, [refreshQueue]);
+
+  const processQueue = useCallback(async (manual: boolean) => {
+    if (queueRequest.current) return;
+    queueRequest.current = true;
+    if (manual) {
+      setProcessing(true);
+      setProcessFeedback({ error: "", notice: "" });
+    }
+    try {
+      if (!manual) {
+        const { data, error } = await createClient().from("whatsapp_queue").select("id")
+          .eq("clinic_id", clinicId).eq("status", "pending").lte("scheduled_for", new Date().toISOString()).limit(1);
+        if (error) throw new Error("Não foi possível verificar os envios pendentes.");
+        if (!data.length) return;
+      }
+
+      const response = await fetch("/api/whatsapp/process-queue", { method: "POST" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Não foi possível processar a fila.");
+      await refreshQueue();
+      if (manual) {
+        const notice = result.sent || result.failed
+          ? `Processamento concluído. Enviados: ${result.sent}. Falhas: ${result.failed}.`
+          : "Nenhum envio liberado no momento.";
+        setProcessFeedback({ notice, error: "" });
+      } else {
+        setProcessFeedback((current) => current.error ? { ...current, error: "" } : current);
+      }
+    } catch (error) {
+      setProcessFeedback({ error: error instanceof Error ? error.message : "Não foi possível processar a fila.", notice: "" });
+    } finally {
+      queueRequest.current = false;
+      if (manual) setProcessing(false);
+    }
+  }, [clinicId, refreshQueue]);
+
+  const canProcess = connection === "connected" && !!savedInstance;
+  useEffect(() => {
+    if (!canProcess) return;
+    const timer = window.setInterval(() => {
+      if (!nextSend || Date.parse(nextSend) <= Date.now()) void processQueue(false);
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [canProcess, nextSend, processQueue]);
 
   function changeMessages(next: string[]) {
     setVariations((current) => ({ ...current, [key]: next }));
@@ -322,8 +369,10 @@ function Agent({ settings }: { settings: Row<"whatsapp_automations"> }) {
             <div className="flex flex-wrap gap-2">
               <button type="button" className="button-secondary" disabled={!!action} onClick={() => void enqueue(true)}>{action === "simulate" ? "Simulando…" : "Simular fila de hoje"}</button>
               <button type="button" className="button-primary" disabled={!!action || !savedInstance} onClick={() => void enqueue(false)}>{action === "enqueue" ? "Agendando…" : "Agendar envios"}</button>
+              <button type="button" className="button-secondary" disabled={!!action || processing || !canProcess} onClick={() => void processQueue(true)}>{processing ? "Processando…" : "Processar fila agora"}</button>
             </div>
             <OperationFeedback error={queueError} />
+            <OperationFeedback error={processFeedback.error} notice={processFeedback.notice} />
             {preview && <div className="rounded-lg border border-card-border bg-slate-50 px-3 py-2 dark:bg-[#16202c]">
               <p className="text-xs font-semibold">{preview.length ? "Simulação" : "Nenhum novo envio elegível para hoje."}</p>
               {preview.length > 0 && <ul className="mt-2 max-h-44 overflow-auto text-xs text-slate-700">

@@ -153,7 +153,7 @@ export default function PatientsPage() {
           <label className="form-label">Nome completo<input name="name" className="field" maxLength={100} defaultValue={draft?.name} required /></label>
           <label className="form-label">Telefone<input name="phone" className="field" type="tel" maxLength={32} defaultValue={draft?.phone} /></label>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="form-label">Data de nascimento<CalendarField aria-label="Data de nascimento" name="birthDate" defaultValue={draft?.birthDate} max={today} /></label>
+            <label className="form-label">Data de nascimento<CalendarField aria-label="Data de nascimento" name="birthDate" defaultValue={draft?.birthDate} /></label>
             <label className="form-label">Última limpeza<CalendarField aria-label="Última limpeza" name="lastCleaningDate" defaultValue={draft?.lastCleaningDate} max={today} /></label>
           </div>
           <label className="form-label">Observações clínicas<textarea aria-label="Observações clínicas" name="notes" className="field" maxLength={2400} defaultValue={draft?.notes} /></label>

@@ -9,12 +9,15 @@ export const deliverySchema = z.object({
   text: z.string().trim().min(1).max(4096),
 }).strict();
 
-export function whatsappNumber(raw: string) {
-  if (!/^\+?[\d .()-]+$/.test(raw.trim())) return null;
+export function whatsappNumber(raw: string, alreadyInternational = false) {
   const digits = raw.replace(/\D/g, "");
-  if (raw.trim().startsWith("+")) return deliverySchema.shape.number.safeParse(digits).success ? digits : null;
   if (/^[1-9]\d{9,10}$/.test(digits)) return "55" + digits;
-  return /^55[1-9]\d{9,10}$/.test(digits) ? digits : null;
+  if (digits.length === 10 || digits.length === 11) return null;
+  if (/^55[1-9]\d{9,10}$/.test(digits)) return digits;
+  if (!digits.startsWith("55") && (alreadyInternational || raw.trim().startsWith("+"))) {
+    return deliverySchema.shape.number.safeParse(digits).success ? digits : null;
+  }
+  return null;
 }
 
 export class EvolutionError extends Error {

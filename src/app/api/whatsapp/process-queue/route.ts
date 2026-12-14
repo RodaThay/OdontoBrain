@@ -2,14 +2,20 @@ import "server-only";
 
 import { z } from "zod";
 import { failure, readJson, whatsappAccess } from "@/lib/security/api";
-import { createEvolution, deliverySchema, EvolutionError } from "@/lib/security/evolution";
+import { createEvolution, deliverySchema, EvolutionError, whatsappNumber } from "@/lib/security/evolution";
 import { workerScope } from "@/lib/security/whatsapp-worker";
 
 export const runtime = "nodejs";
 const schema = z.object({}).strict();
 
-export async function POST(request: Request) {
-  const access = await whatsappAccess(request, "whatsapp-process");
+export const GET = processQueue;
+export const POST = processQueue;
+export async function HEAD() {
+  return new Response(null, { status: 405, headers: { Allow: "GET, POST, OPTIONS" } });
+}
+
+async function processQueue(request: Request) {
+  const access = await whatsappAccess(request, "whatsapp-process", { cronOnly: request.method === "GET" });
   if ("error" in access) return access.error;
   const input = await readJson(request, schema, true);
   if ("error" in input) return input.error;
@@ -24,9 +30,11 @@ export async function POST(request: Request) {
     const job = data?.[0];
     if (!job) return "idle";
 
-    const delivery = deliverySchema.safeParse({ number: job.number, text: job.message });
+    const number = whatsappNumber(job.number, true);
+    const delivery = deliverySchema.safeParse({ number, text: job.message });
     if (!delivery.success) {
-      const { error } = await supabase.rpc("whatsapp_finish", { job: job.id, delivered: false, reason: "Destino ou mensagem inválidos" });
+      const reason = number ? "Mensagem inválida" : "Telefone inválido após normalização";
+      const { error } = await supabase.rpc("whatsapp_finish", { job: job.id, delivered: false, reason });
       return error ? "database-error" : "failed";
     }
 

@@ -53,7 +53,7 @@ function hasCronSecret(header: string | null) {
   return provided.length === expected.length && timingSafeEqual(provided, expected);
 }
 
-export async function whatsappAccess(request: Request, route: string, limits?: { sessionOnly: boolean; user: number; clinic: number; total: number }) {
+export async function whatsappAccess(request: Request, route: string, limits?: { sessionOnly?: boolean; cronOnly?: boolean; user?: number; clinic?: number; total?: number }) {
   const exceeded = throttle("api:" + route, limits?.total ?? 120);
   if (exceeded) return { error: exceeded } as const;
   const authorization = request.headers.get("authorization");
@@ -62,6 +62,7 @@ export async function whatsappAccess(request: Request, route: string, limits?: {
     const rate = throttle(route + ":cron", 30);
     return rate ? { error: rate } as const : { kind: "cron" } as const;
   }
+  if (limits?.cronOnly) return { error: failure("Acesso restrito.", 401) } as const;
   const requestUrl = new URL(request.url);
   const host = request.headers.get("host") ?? requestUrl.host;
   if (!validOrigin(request.headers.get("origin"), requestUrl.protocol + "//" + host)) {
